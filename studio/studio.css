@@ -1560,6 +1560,79 @@ button, input, select, textarea {
   white-space: nowrap;
 }
 
+.lang-pill-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-deep);
+}
+
+.lang-pill-group:empty {
+  display: none;
+}
+
+.bi-pair {
+  margin-bottom: 14px;
+}
+
+.bi-es {
+  margin-bottom: 4px;
+}
+
+.bi-orig {
+  font-size: 0.86em;
+  opacity: 0.72;
+  border-left: 2px solid var(--bronze);
+  padding-left: 10px;
+  line-height: 1.5;
+  margin-bottom: 0;
+}
+
+.block-orig-ref {
+  border: 1px dashed var(--border-strong);
+  border-radius: 6px;
+  padding: 6px 10px;
+  margin-top: 6px;
+  background: rgba(255, 255, 255, 0.02);
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+
+.block-orig-ref summary {
+  cursor: pointer;
+  font-weight: 700;
+  color: var(--sand);
+}
+
+.media-strip-caption {
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: var(--sand);
+  margin-bottom: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.zoom-article-bar {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--cream);
+  max-width: 240px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.zoom-nav-arrow:disabled {
+  opacity: 0.22;
+  cursor: not-allowed;
+}
+
 @media (max-width: 1120px) {
   html, body {
     overflow: auto;

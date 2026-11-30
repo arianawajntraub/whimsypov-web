@@ -45,6 +45,213 @@
   let selectedItemId = null;
   let paperDarkTheme = false;
   let activeNoteModalCtx = null;
+  let noteModalLangView = 'orig';
+
+  // Traducción y vista bilingüe (EN/PT -> ES) con caché en navegador
+  const TR_CACHE_KEY = 'whimsy_tr_cache_v1';
+  let readerLangView = state.preferredReadMode || 'orig'; // orig | es | bi
+  let translatingItemId = null;
+  let trCache = loadTrCache();
+
+  function loadTrCache() {
+    try {
+      const raw = localStorage.getItem(TR_CACHE_KEY);
+      if (raw) {
+        const obj = JSON.parse(raw);
+        if (obj && typeof obj === 'object') return obj;
+      }
+    } catch {}
+    return {};
+  }
+
+  function saveTrCache() {
+    try {
+      const keys = Object.keys(trCache);
+      if (keys.length > 600) {
+        const drop = keys.length - 600;
+        for (let i = 0; i < drop; i++) delete trCache[keys[i]];
+      }
+      localStorage.setItem(TR_CACHE_KEY, JSON.stringify(trCache));
+    } catch {}
+  }
+
+  function detectLang(text = '') {
+    const clean = String(text || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+    if (clean.length < 18) return 'es';
+    const enHits = (clean.match(/\b(the|and|with|that|this|from|have|was|were|they|about|which|their|into|not|are|for|but|you|we|our|his|her|artist|work|century|gallery|exhibition)\b/gi) || []).length;
+    const ptHits = (clean.match(/\b(não|para|com|uma|mais|você|está|isso|também|pelo|pela|entre|sobre|dos|das|nos|nas|porém|mas|até|já|são|como)\b/gi) || []).length
+      + (clean.match(/[ãõçê]/gi) || []).length;
+    const esHits = (clean.match(/\b(el|la|los|las|una|unos|unas|para|con|por|que|del|como|entre|sobre|pero|también|desde|hasta|esto|esta|este|cuando|donde|son|fue)\b/gi) || []).length
+      + (clean.match(/[áéíóúñ¿¡]/gi) || []).length;
+    if (ptHits > esHits && ptHits >= 2 && ptHits >= enHits) return 'pt';
+    if (enHits >= 3 && enHits > esHits * 1.15) return 'en';
+    return 'es';
+  }
+
+  async function translateTextToEs(text, fromLang = 'auto') {
+    const clean = String(text || '').replace(/\s+/g, ' ').trim();
+    if (!clean) return '';
+    const cacheKey = `${fromLang}::${clean}`;
+    if (trCache[cacheKey]) return trCache[cacheKey];
+
+    // Dividir en fragmentos <= 850 caracteres respetando oraciones/espacios
+    const chunks = [];
+    let rest = clean;
+    while (rest.length > 850) {
+      let cut = rest.lastIndexOf('. ', 850);
+      if (cut < 350) cut = rest.lastIndexOf(' ', 850);
+      if (cut < 200) cut = 850;
+      else cut += 1;
+      chunks.push(rest.slice(0, cut).trim());
+      rest = rest.slice(cut).trim();
+    }
+    if (rest) chunks.push(rest);
+
+    try {
+      const out = [];
+      for (const ch of chunks) {
+        const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${encodeURIComponent(fromLang)}&tl=es&dt=t&q=${encodeURIComponent(ch)}`;
+        const res = await fetch(url);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        const segs = Array.isArray(data?.[0]) ? data[0] : [];
+        const piece = segs.map(s => (Array.isArray(s) ? (s[0] || '') : '')).join('');
+        out.push(piece || ch);
+      }
+      const joined = out.join(' ').replace(/\s+/g, ' ').trim();
+      trCache[cacheKey] = joined;
+      saveTrCache();
+      return joined;
+    } catch {
+      return null;
+    }
+  }
+
+  function extractParagraphsFromHtml(html = '', fallbackText = '') {
+    const blocks = [];
+    try {
+      const doc = new DOMParser().parseFromString(html || '', 'text/html');
+      const els = Array.from(doc.body.children || []);
+      for (const el of els) {
+        const tag = el.tagName.toLowerCase();
+        const txt = (el.textContent || '').replace(/\s+/g, ' ').trim();
+        const hasImg = !!el.querySelector('img');
+        if (hasImg && txt.length < 25) {
+          blocks.push({ kind: 'html', html: el.outerHTML });
+        } else if (txt.length > 0) {
+          blocks.push({ kind: 'p', tag: /^(h[1-4]|blockquote)$/.test(tag) ? tag : 'p', text: txt });
+        }
+      }
+    } catch {}
+    if (!blocks.some(b => b.kind === 'p')) {
+      const clean = cleanPromoText(fallbackText || '');
+      if (clean) blocks.push({ kind: 'p', tag: 'p', text: clean });
+    }
+    return blocks;
+  }
+
+  function buildArticleProseHtml(item, viewMode) {
+    const cleanSummary = cleanPromoText(item.summary || item.title || '');
+    if (viewMode === 'orig') {
+      return item.cleanReaderHtml || `<p>${esc(cleanSummary)}</p>`;
+    }
+    const blocks = item._trBlocks || extractParagraphsFromHtml(item.cleanReaderHtml || '', cleanSummary);
+    return blocks.map(blk => {
+      if (blk.kind === 'html') return blk.html;
+      const origTxt = blk.text;
+      const esTxt = blk.esText || origTxt;
+      if (viewMode === 'es') {
+        const tag = blk.tag || 'p';
+        return `<${tag}>${esc(esTxt)}</${tag}>`;
+      }
+      // Bilingüe: español arriba + original verificable debajo
+      return `<div class="bi-pair">
+        <p class="bi-es">${blk.tag && blk.tag.startsWith('h') ? `<strong>${esc(esTxt)}</strong>` : esc(esTxt)}</p>
+        <p class="bi-orig">${esc(origTxt)}</p>
+      </div>`;
+    }).join('\n');
+  }
+
+  function buildLangPillsHtml(currentView, detLang, attrName = 'data-lang-view') {
+    if (!detLang || detLang === 'es') return '';
+    const langTag = detLang.toUpperCase();
+    return `
+      <button type="button" class="btn btn-sm ${currentView === 'orig' ? 'btn-coral' : ''}" ${attrName}="orig">Original (${langTag})</button>
+      <button type="button" class="btn btn-sm ${currentView === 'es' ? 'btn-coral' : ''}" ${attrName}="es">🌐 Español</button>
+      <button type="button" class="btn btn-sm ${currentView === 'bi' ? 'btn-coral' : ''}" ${attrName}="bi">⇄ Bilingüe</button>
+    `;
+  }
+
+  async function translateArticleInPlace(item, targetMode, isModal = false) {
+    if (!item) return;
+    if (isModal) {
+      noteModalLangView = targetMode;
+    } else {
+      readerLangView = targetMode;
+      state.preferredReadMode = targetMode;
+      saveState();
+    }
+    if (targetMode === 'orig') {
+      if (isModal) renderNoteViewModalBody();
+      else {
+        renderReaderPane();
+        if (zoomOpen) renderZoomOverlay();
+      }
+      return;
+    }
+
+    const detLang = detectLang(`${item.title || ''} ${item.summary || ''}`);
+    if (detLang === 'es') {
+      if (isModal) renderNoteViewModalBody();
+      else { renderReaderPane(); if (zoomOpen) renderZoomOverlay(); }
+      return;
+    }
+
+    if (item._trReady) {
+      if (isModal) renderNoteViewModalBody();
+      else { renderReaderPane(); if (zoomOpen) renderZoomOverlay(); }
+      return;
+    }
+
+    translatingItemId = item.id || item.title;
+    if (isModal) renderNoteViewModalBody();
+    else { renderReaderPane(); if (zoomOpen) renderZoomOverlay(); }
+
+    const rawHtml = item.cleanReaderHtml || item.fullHtml || '';
+    const cleanSummary = cleanPromoText(item.summary || item.quote || item.title || '');
+    const blocks = extractParagraphsFromHtml(rawHtml, cleanSummary);
+    const titleEs = await translateTextToEs(item.title || '', detLang);
+    if (titleEs === null) {
+      item._trFailed = true;
+      translatingItemId = null;
+      toast('No se pudo traducir ahora (sin conexión o límite temporal)');
+      if (isModal) renderNoteViewModalBody();
+      else { renderReaderPane(); if (zoomOpen) renderZoomOverlay(); }
+      return;
+    }
+    item._trFailed = false;
+    item._trTitleEs = titleEs;
+
+    const textBlocks = blocks.filter(b => b.kind === 'p').slice(0, 20);
+    for (let i = 0; i < textBlocks.length; i += 4) {
+      const slice = textBlocks.slice(i, i + 4);
+      const resList = await Promise.all(slice.map(b => translateTextToEs(b.text, detLang)));
+      slice.forEach((b, si) => {
+        if (resList[si]) b.esText = resList[si];
+      });
+    }
+    const sumEs = await translateTextToEs(cleanSummary, detLang);
+    if (sumEs) item._trSummaryEs = sumEs;
+    item._trBlocks = blocks;
+    item._trReady = true;
+    translatingItemId = null;
+
+    if (isModal) renderNoteViewModalBody();
+    else {
+      renderReaderPane();
+      if (zoomOpen) renderZoomOverlay();
+    }
+  }
 
   // Zoom overlay state
   let zoomOpen = false;
@@ -97,6 +304,8 @@
             ? { feeds: parsed.algoBoosts.feeds || {}, lenses: parsed.algoBoosts.lenses || {} }
             : { feeds: {}, lenses: {} };
           parsed.mesaGuideDismissed = !!parsed.mesaGuideDismissed;
+          parsed.preferredReadMode = parsed.preferredReadMode || 'orig';
+          parsed.preferredMesaLang = parsed.preferredMesaLang || 'es';
 
           // Limpieza automática de duplicados y restos promocionales ingleses
           const seenNoteKeys = new Set();
@@ -137,6 +346,8 @@
       dismissedIds: [],
       algoBoosts: { feeds: {}, lenses: {} },
       mesaGuideDismissed: false,
+      preferredReadMode: 'orig',
+      preferredMesaLang: 'es',
       customRadarItems: [],
       chosenNotes: [], // { id, itemId, title, sourceName, quote, url, lenses, thumbUrl, images, fullHtml, usedInBlockIds, createdAt }
       chosenMedia: [], // { id, url, vaultId, kind, name, rights, noDerivatives, credit, sourceUrl, permissionRef }
@@ -492,9 +703,13 @@
   function getItemMediaList(it) {
     if (!it) return [];
     const list = [];
+    const seenImgMap = new Map();
+    const normImgKey = (u) => String(u || '').split('?')[0].replace(/-\d{2,4}x\d{2,4}(?=\.(?:jpe?g|png|webp|gif)$)/i, '').toLowerCase();
+    const isWpSized = (u) => /-\d{2,4}x\d{2,4}(?=\.(?:jpe?g|png|webp|gif)(?:\?|$))/i.test(u || '');
+
     for (const im of it.images || []) {
       const ov = getRightsForMedia(im.url, im.rights || it.defaultRights || 'read_only');
-      list.push({
+      const rec = {
         id: it.vaultRecord?.id || ('med-' + btoa(unescape(encodeURIComponent(im.url))).slice(0, 14).replace(/[^a-zA-Z0-9]/g, '')),
         kind: 'image',
         url: im.url,
@@ -505,7 +720,17 @@
         credit: ov.credit || im.credit || it.feedName,
         sourceUrl: it.link || '',
         permissionRef: it.vaultRecord?.permissionRef || ''
-      });
+      };
+      const k = normImgKey(im.url);
+      if (seenImgMap.has(k)) {
+        const prevIdx = seenImgMap.get(k);
+        if (isWpSized(list[prevIdx].url) && !isWpSized(im.url)) {
+          list[prevIdx] = rec;
+        }
+        continue;
+      }
+      seenImgMap.set(k, list.length);
+      list.push(rec);
     }
     for (const vid of it.videos || []) {
       const src = vid.url || vid.embedUrl || '';
@@ -613,8 +838,22 @@
 
     const media = getItemMediaList(item);
     const chosenUrls = new Set(state.chosenMedia.map(m => m.url));
+    const detLang = item.origin === 'vault' ? 'es' : detectLang(`${item.title || ''} ${cleanPromoText(item.summary || '')}`);
+    const mesaLangSel = document.getElementById('mesaLangSelect');
+    if (mesaLangSel) {
+      mesaLangSel.style.display = detLang !== 'es' ? 'inline-flex' : 'none';
+      mesaLangSel.value = state.preferredMesaLang || 'es';
+    }
+
+    const activeView = detLang === 'es' ? 'orig' : readerLangView;
+    if (detLang !== 'es' && activeView !== 'orig' && !item._trReady && !item._trFailed && translatingItemId !== (item.id || item.title)) {
+      translateArticleInPlace(item, activeView, false);
+    }
 
     const stripHtml = media.length ? `
+      <div class="media-strip-caption">
+        <span>Fotos y videos de esta nota (${media.length}) — tocá una para agrandar (solo esta nota) o «+ Elegir» para Mesa</span>
+      </div>
       <div class="media-strip">
         ${media.map((m, idx) => {
           const rm = RIGHTS_META[m.rights] || RIGHTS_META.read_only;
@@ -627,7 +866,7 @@
               <span class="r-badge ${rm.cls}" title="${esc(rm.label)}">${rm.short}${m.noDerivatives ? ' · Sin recorte' : ''}</span>
               <div style="display:flex;gap:4px;">
                 <button type="button" class="btn btn-sm ${isPicked ? 'btn-sage active' : 'btn-sage'}" style="flex:1;" data-pick-media-idx="${idx}">${isPicked ? '✓ Elegido' : '+ Elegir'}</button>
-                <button type="button" class="btn btn-sm" data-zoom-idx="${idx}" title="Lupa fullscreen">⤢</button>
+                <button type="button" class="btn btn-sm" data-zoom-idx="${idx}" title="Lupa fullscreen (solo esta nota)">⤢</button>
               </div>
               ${m.rights === 'read_only'
                 ? `<button type="button" class="btn btn-sm" data-rights-quote="${esc(m.url)}" style="font-size:0.62rem;">Marcar cita c/crédito</button>`
@@ -659,12 +898,25 @@
 
     const algoScore = item.origin !== 'vault' ? getItemAlgoScore(item) : null;
     const reasonsTxt = (item.whimsyReasons || []).length ? ` (${item.whimsyReasons.join(' · ')})` : '';
-    const cleanSummary = cleanPromoText(item.summary || item.title);
+    const langBarHtml = detLang !== 'es'
+      ? `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
+          <div class="lang-pill-group">${buildLangPillsHtml(activeView, detLang, 'data-lang-view')}</div>
+          ${translatingItemId === (item.id || item.title) ? '<span class="muted-note" style="color:var(--coral);font-weight:700;">Traduciendo artículo al español...</span>' : ''}
+        </div>` : '';
+    const displayTitle = (activeView !== 'orig' && item._trTitleEs)
+      ? (activeView === 'bi' ? `${item._trTitleEs}` : item._trTitleEs)
+      : item.title;
+    const subTitleOrig = (activeView === 'bi' && item._trTitleEs && item._trTitleEs !== item.title)
+      ? `<div class="bi-orig" style="margin-bottom:10px;">${esc(item.title)}</div>`
+      : '';
+    const proseHtml = buildArticleProseHtml(item, activeView);
 
     body.innerHTML = `
       ${stripHtml}
       <article class="article-paper ${paperDarkTheme ? 'theme-dark' : ''}" id="articleProseRoot" translate="yes">
-        <h2>${esc(item.title)}</h2>
+        ${langBarHtml}
+        <h2>${esc(displayTitle)}</h2>
+        ${subTitleOrig}
         <div class="art-meta">
           <span>${esc(item.feedName)}</span>
           <span>·</span>
@@ -673,7 +925,7 @@
           ${item.suggestedWord ? `<span>· Palabra: ${esc(item.suggestedWord)}</span>` : ''}
           <button type="button" id="btnReaderPaperToggle" class="btn btn-sm" style="margin-left:auto;">Papel / Oscuro</button>
         </div>
-        <div class="art-prose">${item.cleanReaderHtml || `<p>${esc(cleanSummary)}</p>`}</div>
+        <div class="art-prose">${proseHtml}</div>
       </article>
       <div class="reader-details-bar">
         ${hilo}${prot}
@@ -708,22 +960,57 @@
     const media = getItemMediaList(item);
     if (zoomMediaIdx >= media.length) zoomMediaIdx = Math.max(0, media.length - 1);
     const curMedia = media[zoomMediaIdx] || null;
+    const detLang = item.origin === 'vault' ? 'es' : detectLang(`${item.title || ''} ${cleanPromoText(item.summary || '')}`);
+    const activeView = detLang === 'es' ? 'orig' : readerLangView;
 
-    document.getElementById('zoomCounter').textContent = `${itemIdx + 1} / ${filteredItems.length}`;
+    if (detLang !== 'es' && activeView !== 'orig' && !item._trReady && !item._trFailed && translatingItemId !== (item.id || item.title)) {
+      translateArticleInPlace(item, activeView, false);
+    }
+
+    const titleBar = document.getElementById('zoomArticleTitle');
+    if (titleBar) titleBar.textContent = (activeView !== 'orig' && item._trTitleEs) ? item._trTitleEs : item.title;
+    document.getElementById('zoomCounter').textContent = `Nota ${itemIdx + 1} / ${filteredItems.length}`;
     document.getElementById('zoomTabRead').classList.toggle('active', zoomView === 'read');
     document.getElementById('zoomTabVisual').classList.toggle('active', zoomView === 'visual');
+
+    const zLangBar = document.getElementById('zoomLangBar');
+    if (zLangBar) zLangBar.innerHTML = buildLangPillsHtml(activeView, detLang, 'data-zoom-lang-view');
+
+    const prevArrow = document.getElementById('zoomPrevItem');
+    const nextArrow = document.getElementById('zoomNextItem');
+    if (prevArrow && nextArrow) {
+      prevArrow.style.display = zoomView === 'visual' ? 'flex' : 'none';
+      nextArrow.style.display = zoomView === 'visual' ? 'flex' : 'none';
+      prevArrow.disabled = zoomMediaIdx <= 0;
+      nextArrow.disabled = zoomMediaIdx >= media.length - 1;
+    }
+
+    const pCounter = document.getElementById('zoomPhotoCounter');
+    if (pCounter) {
+      pCounter.textContent = media.length
+        ? (zoomView === 'visual'
+          ? `Foto ${zoomMediaIdx + 1} de ${media.length} · de esta nota (tocá ‹ Nota ant. / Nota sig. › arriba para cambiar de artículo)`
+          : `Esta nota tiene ${media.length} foto(s)/video(s)`)
+        : 'Esta nota no tiene fotos ni videos';
+    }
 
     const readBox = document.getElementById('zoomReadBox');
     const visBox = document.getElementById('zoomVisualBox');
     readBox.style.display = zoomView === 'read' ? 'block' : 'none';
     visBox.style.display = zoomView === 'visual' ? 'flex' : 'none';
 
+    const displayTitle = (activeView !== 'orig' && item._trTitleEs) ? item._trTitleEs : item.title;
+    const subTitleOrig = (activeView === 'bi' && item._trTitleEs && item._trTitleEs !== item.title)
+      ? `<div class="bi-orig" style="margin-bottom:12px;">${esc(item.title)}</div>`
+      : '';
     readBox.className = `zoom-read-container ${paperDarkTheme ? 'dark' : ''}`;
     readBox.style.fontSize = `${zoomFontPx}px`;
     readBox.innerHTML = `
-      <h2 style="font-size:1.6em;font-weight:800;line-height:1.18;margin-bottom:10px;">${esc(item.title)}</h2>
+      ${translatingItemId === (item.id || item.title) ? '<div class="muted-note" style="color:var(--coral);font-weight:800;margin-bottom:10px;">Traduciendo artículo al español...</div>' : ''}
+      <h2 style="font-size:1.6em;font-weight:800;line-height:1.18;margin-bottom:8px;">${esc(displayTitle)}</h2>
+      ${subTitleOrig}
       <div style="font-size:0.78rem;opacity:0.75;font-weight:700;margin-bottom:18px;">${esc(item.feedName)} · ${esc((item.lenses || []).join(' · '))}</div>
-      <div class="art-prose" style="line-height:1.68;">${item.cleanReaderHtml || `<p>${esc(item.summary)}</p>`}</div>
+      <div class="art-prose" style="line-height:1.68;">${buildArticleProseHtml(item, activeView)}</div>
     `;
 
     const rKey = curMedia?.rights || item.defaultRights || 'read_only';
@@ -736,7 +1023,7 @@
     if (rKey === 'read_only') {
       rNote.innerHTML = 'Esta imagen viene de prensa RSS: <strong>solo lectura/investigación</strong>. No sale al aire ni va a YouTube sin permiso o sustitución por Mi Mediateca.';
     } else if (curMedia?.noDerivatives) {
-      rNote.textContent = 'Marcada CC BY-ND: protegida contra filtros y recortes destructivos al aire.';
+      rNote.textContent = 'Marcada sin recorte: protegida contra filtros y recortes destructivos al aire.';
     } else {
       rNote.textContent = curMedia ? (curMedia.credit || curMedia.name) : item.feedName;
     }
@@ -767,6 +1054,29 @@
     if (saveBtn) {
       saveBtn.textContent = state.savedIds.includes(item.id) ? '★ Guardada' : '☆ Guardar';
     }
+    const zLangSel = document.getElementById('zoomLangSelect');
+    if (zLangSel) {
+      zLangSel.style.display = detLang !== 'es' ? 'inline-flex' : 'none';
+      zLangSel.value = state.preferredMesaLang || 'es';
+    }
+    const zToMesaBtn = document.getElementById('btnZoomToMesa');
+    if (zToMesaBtn) {
+      const alreadyInMesa = (state.chosenNotes || []).some(n => n.itemId === item.id || n.title === item.title || (item._trTitleEs && n.title === item._trTitleEs));
+      zToMesaBtn.textContent = alreadyInMesa ? '✓ En Mesa (ir →)' : '→ Pasar a Mesa de Producción';
+    }
+  }
+
+  function stepZoomMedia(delta) {
+    const item = filteredItems.find(x => x.id === selectedItemId);
+    const media = getItemMediaList(item);
+    if (!media.length) return;
+    const next = zoomMediaIdx + delta;
+    if (next < 0 || next >= media.length) return;
+    zoomMediaIdx = next;
+    zoomScale = 1;
+    zoomPan.x = 0;
+    zoomPan.y = 0;
+    renderZoomOverlay();
   }
 
   function stepZoomItem(delta) {
@@ -786,39 +1096,82 @@
   // ==========================================================
   // PASAR ITEMS, NOTAS Y MEDIOS A MESA DE PRODUCCIÓN
   // ==========================================================
-  function addNoteToMesa(item, quoteOverride = '') {
+  async function addNoteWithLangToMesa(item, quoteOverride = '', langChoice = '') {
     if (!item) return;
+    const mode = langChoice || state.preferredMesaLang || 'es';
     const rawQuote = cleanPromoText(quoteOverride || item.summary || item.title);
-    const cleanQ = rawQuote || item.title;
-    const normKey = `${(item.id || item.title || '').toLowerCase()}::${cleanQ.slice(0, 90).toLowerCase()}`;
-    const already = (state.chosenNotes || []).some(n => `${(n.itemId || n.title || '').toLowerCase()}::${cleanPromoText(n.quote || '').slice(0, 90).toLowerCase()}` === normKey);
+    const detLang = item.origin === 'vault' ? 'es' : detectLang(`${item.title || ''} ${rawQuote}`);
+
+    let titleFinal = item.title;
+    let quoteFinal = rawQuote || item.title;
+    let titleEs = item._trTitleEs || '';
+    let quoteEs = '';
+
+    if (detLang !== 'es' && mode !== 'orig') {
+      toast('Traduciendo para pasar a Mesa...');
+      if (!titleEs) titleEs = (await translateTextToEs(item.title || '', detLang)) || item.title;
+      const baseQ = rawQuote || item.title;
+      quoteEs = (!quoteOverride && item._trSummaryEs)
+        ? item._trSummaryEs
+        : ((await translateTextToEs(baseQ, detLang)) || baseQ);
+
+      if (mode === 'es') {
+        titleFinal = titleEs;
+        quoteFinal = quoteEs;
+      } else if (mode === 'bi') {
+        titleFinal = titleEs !== item.title ? `${titleEs} (${item.title})` : item.title;
+        quoteFinal = quoteEs !== baseQ ? `${quoteEs}\n\n[Original ${detLang.toUpperCase()}]: ${baseQ}` : baseQ;
+      }
+    }
+
+    const normKey = `${(item.id || item.title || '').toLowerCase()}::${quoteFinal.slice(0, 90).toLowerCase()}`;
+    const already = (state.chosenNotes || []).some(n => {
+      const nk = `${(n.itemId || n.title || '').toLowerCase()}::${cleanPromoText(n.quote || '').slice(0, 90).toLowerCase()}`;
+      return nk === normKey || (n.itemId && item.id && n.itemId === item.id && !quoteOverride);
+    });
     if (already) {
       toast('✓ Ya estaba en tu Mesa');
       renderReaderPane();
+      if (zoomOpen) renderZoomOverlay();
       return;
     }
 
     const mediaList = getItemMediaList(item);
+    const fullHtmlOrig = item.cleanReaderHtml || `<p>${esc(rawQuote)}</p>`;
+    const fullHtmlEs = item._trReady ? buildArticleProseHtml(item, 'es') : '';
     const entry = {
       id: `note-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
       itemId: item.id,
-      title: item.title,
+      lang: detLang,
+      baseLangMode: mode,
+      title: titleFinal,
+      titleOriginal: item.title,
+      titleEs: titleEs || '',
       sourceName: item.feedName,
-      quote: cleanQ,
+      quote: quoteFinal,
+      quoteOriginal: rawQuote,
+      quoteEs: quoteEs || '',
       url: item.link || '',
       lenses: item.lenses || [],
       protagonist: item.protagonist || null,
       thumbUrl: getItemLeadThumb(item),
       images: mediaList.slice(0, 6),
-      fullHtml: item.cleanReaderHtml || `<p>${esc(cleanQ)}</p>`,
+      fullHtml: fullHtmlOrig,
+      cleanReaderHtml: fullHtmlOrig,
+      fullHtmlEs: fullHtmlEs || '',
       usedInBlockIds: [],
       createdAt: new Date().toISOString()
     };
     state.chosenNotes.unshift(entry);
     adjustAlgoBoost(item, 6);
-    saveState('✓ Pasado a Mesa de Producción');
+    saveState(detLang !== 'es' && mode !== 'orig' ? '✓ Traducida y pasada a Mesa' : '✓ Pasado a Mesa de Producción');
     renderReaderPane();
+    if (zoomOpen) renderZoomOverlay();
     if (currentMode === 'mesa') renderMesa();
+  }
+
+  function addNoteToMesa(item, quoteOverride = '') {
+    return addNoteWithLangToMesa(item, quoteOverride, state.preferredMesaLang || 'es');
   }
 
   function addMediaToMesa(mediaObj) {
@@ -870,23 +1223,69 @@
     const src = findNoteSourceItem(note);
     const thumb = note.thumbUrl || (src ? getItemLeadThumb(src) : '');
     const images = (note.images && note.images.length) ? note.images : (src ? getItemMediaList(src).slice(0, 6) : []);
-    const fullHtml = note.fullHtml || src?.cleanReaderHtml || `<p>${esc(cleanPromoText(note.quote || note.summary || note.title))}</p>`;
-    return { ...note, thumbUrl: thumb, images, fullHtml };
+    const origTitle = note.titleOriginal || src?.title || note.title || '';
+    const origQuote = note.quoteOriginal || cleanPromoText(src?.summary || note.quote || note.summary || note.title || '');
+    const fullHtml = note.fullHtml || src?.cleanReaderHtml || `<p>${esc(origQuote)}</p>`;
+    return {
+      ...note,
+      titleOriginal: origTitle,
+      quoteOriginal: origQuote,
+      thumbUrl: thumb,
+      images,
+      fullHtml,
+      cleanReaderHtml: fullHtml
+    };
+  }
+
+  function renderNoteViewModalBody() {
+    if (!activeNoteModalCtx?.note) return;
+    const rich = activeNoteModalCtx.note;
+    const detLang = rich.lang || detectLang(`${rich.titleOriginal || rich.title || ''} ${rich.quoteOriginal || rich.quote || ''}`);
+    const activeView = detLang === 'es' ? 'orig' : noteModalLangView;
+
+    if (detLang !== 'es' && activeView !== 'orig' && !rich._trReady && !rich._trFailed && translatingItemId !== (rich.id || rich.title)) {
+      translateArticleInPlace(rich, activeView, true);
+    }
+
+    const langBar = document.getElementById('noteViewLangBar');
+    if (langBar) langBar.innerHTML = buildLangPillsHtml(activeView, detLang, 'data-modal-lang-view');
+
+    const titleShow = (activeView !== 'orig' && (rich._trTitleEs || rich.titleEs))
+      ? (rich._trTitleEs || rich.titleEs)
+      : (activeView === 'orig' ? (rich.titleOriginal || rich.title) : rich.title);
+    document.getElementById('noteViewTitle').textContent = titleShow || 'Sin título';
+
+    const bodyEl = document.getElementById('noteViewBody');
+    if (bodyEl) {
+      const loadingMsg = translatingItemId === (rich.id || rich.title)
+        ? '<div class="muted-note" style="color:var(--coral);font-weight:800;margin-bottom:8px;">Traduciendo nota al español...</div>'
+        : '';
+      if (activeView === 'orig') {
+        bodyEl.innerHTML = loadingMsg + (rich.fullHtml || `<p>${esc(cleanPromoText(rich.quoteOriginal || rich.quote || rich.summary || ''))}</p>`);
+      } else if (rich._trReady) {
+        bodyEl.innerHTML = loadingMsg + buildArticleProseHtml(rich, activeView);
+      } else if (activeView === 'es' && rich.fullHtmlEs) {
+        bodyEl.innerHTML = loadingMsg + rich.fullHtmlEs;
+      } else {
+        bodyEl.innerHTML = loadingMsg + (rich.fullHtml || `<p>${esc(cleanPromoText(rich.quote || rich.summary || ''))}</p>`);
+      }
+    }
   }
 
   function openNoteModal(rawNote, sourceType, idx) {
     const rich = resolveRichNote(rawNote);
     if (!rich) return;
+    const detLang = rich.lang || detectLang(`${rich.titleOriginal || rich.title || ''} ${rich.quoteOriginal || rich.quote || ''}`);
+    noteModalLangView = detLang === 'es' ? 'orig' : (rich.baseLangMode || state.preferredReadMode || 'es');
     activeNoteModalCtx = { note: rich, sourceType, idx };
     document.getElementById('noteViewSource').textContent = `${rich.sourceName || 'Whimsy Pre-Pro'} · ${(rich.lenses || []).join(' · ') || 'Nota guardada'}`;
-    document.getElementById('noteViewTitle').textContent = rich.title || 'Sin título';
     const mediaBox = document.getElementById('noteViewMedia');
     mediaBox.innerHTML = (rich.images || []).slice(0, 4).map(m => (
       m.kind === 'video'
         ? `<video src="${esc(m.url)}" controls muted style="height:120px;border-radius:6px;background:var(--bg);"></video>`
         : `<img src="${esc(m.url)}" alt="" style="height:120px;border-radius:6px;object-fit:cover;">`
     )).join('');
-    document.getElementById('noteViewBody').innerHTML = rich.fullHtml || `<p>${esc(cleanPromoText(rich.quote || rich.summary || ''))}</p>`;
+    renderNoteViewModalBody();
     const ext = document.getElementById('noteViewExtLink');
     if (rich.url) { ext.href = rich.url; ext.style.display = 'inline-flex'; }
     else { ext.style.display = 'none'; }
@@ -896,11 +1295,31 @@
     document.getElementById('noteViewModal').classList.add('open');
   }
 
-  function injectNoteIntoBlock(note, blk) {
-    if (!note || !blk) return;
+  function getInjectedNotePayload(note, forcedView = null) {
     const rich = resolveRichNote(note);
-    const cleanQ = cleanPromoText(rich.quote || rich.summary || rich.title);
-    blk.guion = (blk.guion ? blk.guion + '\n\n' : '') + `${cleanQ}${rich.sourceName ? ` (${rich.sourceName})` : ''}`;
+    const view = forcedView || rich.baseLangMode || 'es';
+    const origQ = cleanPromoText(rich.quoteOriginal || rich.summary || rich.quote || rich.title);
+    const esQ = cleanPromoText(rich._trSummaryEs || rich.quoteEs || '');
+    let textOut = cleanPromoText(rich.quote || rich.summary || rich.title);
+    if (view === 'orig') textOut = origQ;
+    else if (view === 'es' && esQ) textOut = esQ;
+    else if (view === 'bi' && esQ) textOut = `${esQ}\n\n[Original]: ${origQ}`;
+    return {
+      rich,
+      textOut,
+      origRef: (origQ && origQ !== textOut) ? origQ : '',
+      lang: rich.lang || detectLang(origQ)
+    };
+  }
+
+  function injectNoteIntoBlock(note, blk, forcedView = null) {
+    if (!note || !blk) return;
+    const { rich, textOut, origRef, lang } = getInjectedNotePayload(note, forcedView);
+    blk.guion = (blk.guion ? blk.guion + '\n\n' : '') + `${textOut}${rich.sourceName ? ` (${rich.sourceName})` : ''}`;
+    if (origRef && !blk.guionOriginal) {
+      blk.guionOriginal = origRef;
+      blk.guionOriginalLang = lang;
+    }
     const firstAirMedia = (rich.images || []).find(m => RIGHTS_META[m.rights]?.canAir) || (rich.images || [])[0];
     if (firstAirMedia) {
       blk.medios = blk.medios || [];
@@ -914,24 +1333,28 @@
     renderMesa();
   }
 
-  function createBlockFromNote(note) {
+  function createBlockFromNote(note, forcedView = null) {
     if (!note) return;
     const prog = getActiveProgram();
-    const rich = resolveRichNote(note);
-    const cleanQ = cleanPromoText(rich.quote || rich.summary || rich.title);
+    const { rich, textOut, origRef, lang } = getInjectedNotePayload(note, forcedView);
+    const titleOut = (forcedView !== 'orig' && (rich._trTitleEs || rich.titleEs))
+      ? (rich._trTitleEs || rich.titleEs)
+      : (rich.title || 'Bloque nuevo');
     const newId = 'blk-' + Date.now().toString(36);
     const firstMedia = (rich.images || [])[0];
     const insertIdx = Math.max(1, prog.bloques.length - 1);
     const newBlk = {
       id: newId,
       tipo: 'lente_cultura',
-      titulo: (rich.title || 'Bloque nuevo').slice(0, 56),
+      titulo: titleOut.slice(0, 56),
       duracionSeg: 180,
       cifraMonumental: prog.palabraRectora || '—',
       genderRef: null,
       pistaId: prog.episodeTrackIds[0] || '',
       disenoSonoro: Editorial.DEFAULT_SOUND_DESIGN_BY_TYPE?.lente_cultura || 'Barrida → cama media -22 dB',
-      guion: `${cleanQ}${rich.sourceName ? `\n(${rich.sourceName})` : ''}`,
+      guion: `${textOut}${rich.sourceName ? `\n(${rich.sourceName})` : ''}`,
+      guionOriginal: origRef || '',
+      guionOriginalLang: origRef ? lang : '',
       medios: firstMedia ? [{ ...firstMedia, target: 'right' }] : []
     };
     prog.bloques.splice(insertIdx, 0, newBlk);
@@ -1190,11 +1613,19 @@
           </div>
 
           <div class="block-section-box">
-            <div style="display:flex;justify-content:space-between;align-items:center;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
               <span class="label-xs" style="margin:0;">1. Guion o punteo hablado (140 PPM ≈ ${Editorial.formatMMSS(speechSec)})</span>
-              <span style="font-size:0.65rem;font-weight:700;color:${lint.ok ? 'var(--sage)' : 'var(--coral)'};">${lint.ok ? '● Estilo limpio' : '⚠ ' + esc(lint.warnings[0])}</span>
+              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                ${detectLang(b.guion || '') !== 'es' ? `<button type="button" class="btn btn-sm btn-sand" data-translate-block="${esc(b.id)}">🌐 Traducir borrador a Español (guardando original)</button>` : ''}
+                <span style="font-size:0.65rem;font-weight:700;color:${lint.ok ? 'var(--sage)' : 'var(--coral)'};">${lint.ok ? '● Estilo limpio' : '⚠ ' + esc(lint.warnings[0])}</span>
+              </div>
             </div>
             <textarea class="field" rows="5" data-b-field="guion" data-bid="${esc(b.id)}">${esc(b.guion || '')}</textarea>
+            ${b.guionOriginal ? `<details class="block-orig-ref">
+              <summary>Ver original (${esc((b.guionOriginalLang || 'EN').toUpperCase())}) para cotejar</summary>
+              <div style="margin-top:6px;white-space:pre-wrap;line-height:1.45;">${esc(b.guionOriginal)}</div>
+              <button type="button" class="btn btn-sm" style="margin-top:6px;" data-restore-orig-block="${esc(b.id)}">↩ Restaurar original</button>
+            </details>` : ''}
           </div>
 
           <div class="block-section-box">
@@ -1891,15 +2322,22 @@
       saveState();
       renderAll();
     });
+    document.getElementById('mesaLangSelect').addEventListener('change', (e) => {
+      state.preferredMesaLang = e.target.value;
+      const zSel = document.getElementById('zoomLangSelect');
+      if (zSel) zSel.value = state.preferredMesaLang;
+      saveState();
+    });
     document.getElementById('btnPickToMesa').addEventListener('click', () => {
       const it = filteredItems.find(x => x.id === selectedItemId);
       if (!it) return;
-      const already = (state.chosenNotes || []).some(n => n.itemId === it.id || n.title === it.title);
+      const already = (state.chosenNotes || []).some(n => n.itemId === it.id || n.title === it.title || (it._trTitleEs && n.title === it._trTitleEs));
       if (already) {
         switchMode('mesa');
         return;
       }
-      addNoteToMesa(it);
+      const langChoice = document.getElementById('mesaLangSelect')?.value || state.preferredMesaLang || 'es';
+      addNoteWithLangToMesa(it, '', langChoice);
     });
     document.getElementById('btnAddToGateras').addEventListener('click', () => {
       const it = filteredItems.find(x => x.id === selectedItemId);
@@ -1921,6 +2359,11 @@
       }
       const it = filteredItems.find(x => x.id === selectedItemId);
       if (!it) return;
+      const langBtn = e.target.closest('[data-lang-view]');
+      if (langBtn) {
+        translateArticleInPlace(it, langBtn.dataset.langView, false);
+        return;
+      }
       const media = getItemMediaList(it);
       const pickBtn = e.target.closest('[data-pick-media-idx]');
       if (pickBtn) {
@@ -1985,8 +2428,22 @@
     document.getElementById('btnZoomClose').addEventListener('click', closeZoomOverlay);
     document.getElementById('zoomTabRead').addEventListener('click', () => { zoomView = 'read'; renderZoomOverlay(); });
     document.getElementById('zoomTabVisual').addEventListener('click', () => { zoomView = 'visual'; renderZoomOverlay(); });
-    document.getElementById('zoomPrevItem').addEventListener('click', () => stepZoomItem(-1));
-    document.getElementById('zoomNextItem').addEventListener('click', () => stepZoomItem(1));
+    document.getElementById('zoomPrevItem').addEventListener('click', () => stepZoomMedia(-1));
+    document.getElementById('zoomNextItem').addEventListener('click', () => stepZoomMedia(1));
+    document.getElementById('zoomArticlePrev').addEventListener('click', () => stepZoomItem(-1));
+    document.getElementById('zoomArticleNext').addEventListener('click', () => stepZoomItem(1));
+    document.getElementById('zoomLangBar').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-zoom-lang-view]');
+      if (!b) return;
+      const it = filteredItems.find(x => x.id === selectedItemId);
+      if (it) translateArticleInPlace(it, b.dataset.zoomLangView, false);
+    });
+    document.getElementById('zoomLangSelect').addEventListener('change', (e) => {
+      state.preferredMesaLang = e.target.value;
+      const mSel = document.getElementById('mesaLangSelect');
+      if (mSel) mSel.value = state.preferredMesaLang;
+      saveState();
+    });
     document.getElementById('btnZoomTheme').addEventListener('click', () => { paperDarkTheme = !paperDarkTheme; renderZoomOverlay(); });
     document.querySelectorAll('.zoom-font-btn').forEach(b => {
       b.addEventListener('click', () => { zoomFontPx = Number(b.dataset.size) || 19; renderZoomOverlay(); });
@@ -2018,7 +2475,15 @@
     });
     document.getElementById('btnZoomToMesa').addEventListener('click', () => {
       const it = filteredItems.find(x => x.id === selectedItemId);
-      if (it) addNoteToMesa(it);
+      if (!it) return;
+      const already = (state.chosenNotes || []).some(n => n.itemId === it.id || n.title === it.title || (it._trTitleEs && n.title === it._trTitleEs));
+      if (already) {
+        closeZoomOverlay();
+        switchMode('mesa');
+        return;
+      }
+      const langChoice = document.getElementById('zoomLangSelect')?.value || state.preferredMesaLang || 'es';
+      addNoteWithLangToMesa(it, '', langChoice);
     });
 
     // Pan en Lupa Visual
@@ -2164,6 +2629,45 @@
         const blk = prog.bloques.find(b => b.id === selectedBlockId);
         pushToObsFromBlock(blk);
         toast('📺 Bloque proyectado en previa');
+        return;
+      }
+      const trBlkBtn = e.target.closest('[data-translate-block]');
+      if (trBlkBtn) {
+        const blk = prog.bloques.find(b => b.id === trBlkBtn.dataset.translateBlock);
+        if (blk && blk.guion) {
+          const orig = blk.guion;
+          const bLang = detectLang(orig);
+          toast('Traduciendo borrador a español...');
+          (async () => {
+            const parts = orig.split(/\n{2,}/).filter(Boolean);
+            const translatedParts = [];
+            for (const pt of parts) {
+              const res = await translateTextToEs(pt, bLang);
+              if (res === null) {
+                toast('No se pudo traducir ahora (sin conexión o límite temporal)');
+                return;
+              }
+              translatedParts.push(res);
+            }
+            if (!blk.guionOriginal) {
+              blk.guionOriginal = orig;
+              blk.guionOriginalLang = bLang;
+            }
+            blk.guion = translatedParts.join('\n\n');
+            saveState('✓ Borrador traducido (original guardado abajo)');
+            renderMesa();
+          })();
+        }
+        return;
+      }
+      const restOrigBtn = e.target.closest('[data-restore-orig-block]');
+      if (restOrigBtn) {
+        const blk = prog.bloques.find(b => b.id === restOrigBtn.dataset.restoreOrigBlock);
+        if (blk?.guionOriginal) {
+          blk.guion = blk.guionOriginal;
+          saveState('↩ Original restaurado');
+          renderMesa();
+        }
         return;
       }
       const injM = e.target.closest('[data-inject-media]');
@@ -2731,6 +3235,11 @@
       }
     });
 
+    document.getElementById('noteViewLangBar').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-modal-lang-view]');
+      if (!b || !activeNoteModalCtx?.note) return;
+      translateArticleInPlace(activeNoteModalCtx.note, b.dataset.modalLangView, true);
+    });
     document.getElementById('btnCloseNoteView').addEventListener('click', () => {
       document.getElementById('noteViewModal').classList.remove('open');
       activeNoteModalCtx = null;
@@ -2739,13 +3248,13 @@
       if (!activeNoteModalCtx?.note) return;
       const prog = getActiveProgram();
       const blk = prog.bloques.find(b => b.id === selectedBlockId) || prog.bloques[0];
-      injectNoteIntoBlock(activeNoteModalCtx.note, blk);
+      injectNoteIntoBlock(activeNoteModalCtx.note, blk, noteModalLangView);
       document.getElementById('noteViewModal').classList.remove('open');
       activeNoteModalCtx = null;
     });
     document.getElementById('btnNoteModalNewBlock').addEventListener('click', () => {
       if (!activeNoteModalCtx?.note) return;
-      createBlockFromNote(activeNoteModalCtx.note);
+      createBlockFromNote(activeNoteModalCtx.note, noteModalLangView);
       document.getElementById('noteViewModal').classList.remove('open');
       activeNoteModalCtx = null;
     });
@@ -2780,16 +3289,16 @@
 
       if (zoomOpen) {
         if (e.key === 'Escape') { e.preventDefault(); closeZoomOverlay(); }
-        else if (e.key === 'ArrowLeft') { e.preventDefault(); stepZoomItem(-1); }
-        else if (e.key === 'ArrowRight') { e.preventDefault(); stepZoomItem(1); }
-        else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+        else if (e.key === 'ArrowLeft') {
           e.preventDefault();
-          const it = filteredItems.find(x => x.id === selectedItemId);
-          const m = getItemMediaList(it);
-          if (m.length) {
-            zoomMediaIdx = (zoomMediaIdx + (e.key === 'ArrowDown' ? 1 : -1) + m.length) % m.length;
-            zoomView = 'visual';
-            renderZoomOverlay();
+          if (zoomView === 'visual') stepZoomMedia(-1);
+        } else if (e.key === 'ArrowRight') {
+          e.preventDefault();
+          if (zoomView === 'visual') stepZoomMedia(1);
+        } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+          if (zoomView === 'visual') {
+            e.preventDefault();
+            stepZoomMedia(e.key === 'ArrowDown' ? 1 : -1);
           }
         }
         return;

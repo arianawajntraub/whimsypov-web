@@ -220,19 +220,39 @@ function isValidArticleImage(url) {
   return /^https?:\/\//i.test(url);
 }
 
+function normalizeImageDedupKey(url = '') {
+  return String(url)
+    .split('?')[0]
+    .replace(/-\d{2,4}x\d{2,4}(?=\.(?:jpe?g|png|webp|gif)$)/i, '')
+    .toLowerCase();
+}
+
+function isSizedWpVariant(url = '') {
+  return /-\d{2,4}x\d{2,4}(?=\.(?:jpe?g|png|webp|gif)(?:\?|$))/i.test(url);
+}
+
+function pushUniqueImage(found, seenMap, abs, caption) {
+  const key = normalizeImageDedupKey(abs);
+  if (!key) return;
+  if (seenMap.has(key)) {
+    const existingIdx = seenMap.get(key);
+    const existing = found[existingIdx];
+    if (existing && isSizedWpVariant(existing.url) && !isSizedWpVariant(abs)) {
+      found[existingIdx] = { url: abs, caption: caption || existing.caption };
+    }
+    return;
+  }
+  seenMap.set(key, found.length);
+  found.push({ url: abs, caption });
+}
+
 function extractImagesFromHtml(html = '', baseUrl = '') {
   const found = [];
-  const seen = new Set();
+  const seenMap = new Map();
   const pushImg = (rawUrl, caption = '') => {
     const abs = resolveUrl(rawUrl, baseUrl);
     if (!abs || !isValidArticleImage(abs)) return;
-    const key = abs.split('?')[0];
-    if (seen.has(key)) return;
-    seen.add(key);
-    found.push({
-      url: abs,
-      caption: stripTags(caption).slice(0, 140) || 'Imagen extraída de la fuente original'
-    });
+    pushUniqueImage(found, seenMap, abs, stripTags(caption).slice(0, 140) || 'Imagen extraída de la fuente original');
   };
 
   const srcsetMatches = [...html.matchAll(/(?:srcset|data-srcset)\s*=\s*["']([^"']+)["']/gi)];
@@ -397,14 +417,6 @@ function buildCleanReaderHtml(rawHtml = '', baseUrl = '', extractedImages = [], 
     allowedBlocks.push(`<p>${fallbackSummary}</p>`);
   }
 
-  const bodyHasImages = allowedBlocks.some(b => /<img\b/i.test(b));
-  if (!bodyHasImages && extractedImages.length > 0) {
-    const galleryHtml = extractedImages.slice(0, 4).map(im =>
-      `<figure><img src="${im.url}" alt="${im.caption.replace(/"/g, '')}" loading="lazy"><figcaption>${im.caption}</figcaption></figure>`
-    ).join('\n');
-    return galleryHtml + '\n' + allowedBlocks.join('\n');
-  }
-
   return allowedBlocks.join('\n');
 }
 
@@ -479,14 +491,11 @@ function parseFeedXml(xmlText, feedMeta) {
     const summaryText = cleanSummaryText(stripTags(description || contentEncoded)).slice(0, 320);
 
     const xmlImgs = [];
-    const seen = new Set();
+    const seenMap = new Map();
     const addXmlImg = (u, cap) => {
       const abs = resolveUrl(u, link);
       if (!abs || !isValidArticleImage(abs)) return;
-      const k = abs.split('?')[0];
-      if (seen.has(k)) return;
-      seen.add(k);
-      xmlImgs.push({ url: abs, caption: cap || `Imagen de ${feedMeta.name}` });
+      pushUniqueImage(xmlImgs, seenMap, abs, cap || `Imagen de ${feedMeta.name}`);
     };
 
     const xmlVideos = [];
@@ -880,14 +889,11 @@ async function main() {
       try {
         const html = await fetchWithTimeout(item.link, 6000);
         pageExtracted = extractArticleBodyFromPage(html, item.link);
-        const existingKeys = new Set(item.images.map(i => i.url.split('?')[0]));
+        const existingMap = new Map();
+        item.images.forEach((i, iIdx) => existingMap.set(normalizeImageDedupKey(i.url), iIdx));
         for (const im of pageExtracted.images) {
-          const k = im.url.split('?')[0];
-          if (!existingKeys.has(k)) {
-            existingKeys.add(k);
-            item.images.push(im);
-          }
-          if (item.images.length >= 6) break;
+          if (item.images.length >= 6 && !existingMap.has(normalizeImageDedupKey(im.url))) break;
+          pushUniqueImage(item.images, existingMap, im.url, im.caption);
         }
         for (const v of pageExtracted.videos || []) {
           if (!item.videos.some(x => x.embedUrl === v.embedUrl)) {
