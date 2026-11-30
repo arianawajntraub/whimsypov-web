@@ -2,10 +2,11 @@
 <html lang="es">
 <head>
   <meta charset="UTF-8">
+  <meta name="google" content="notranslate">
   <meta name="robots" content="noindex, nofollow, noarchive">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
-  <title>Whimsy Studio · Radar, Mesa de Producción y Cabina de Aire</title>
+  <title>Whimsy Studio · Pre-Pro, Mesa de Producción y Cabina de Aire</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -15,7 +16,7 @@
   <script src="studio/editorial.js" defer></script>
   <script src="studio/app.js" defer></script>
 </head>
-<body>
+<body class="notranslate" translate="no">
   <!-- TOPBAR UNIFICADA (48px) -->
   <header class="topbar">
     <div class="tb-left">
@@ -31,7 +32,7 @@
     </div>
 
     <nav class="mode-tabs" role="tablist">
-      <button type="button" class="mode-tab active" data-mode="radar">1. Radar & Lectura</button>
+      <button type="button" class="mode-tab active" data-mode="radar">1. Mesa de Pre-Pro</button>
       <button type="button" class="mode-tab" data-mode="mesa">2. Mesa de Producción <span class="mode-badge tabular" id="mesaCountBadge">0</span></button>
       <button type="button" class="mode-tab" data-mode="cabina"><span class="live-dot" id="airDot"></span> 3. Cabina de Aire</button>
     </nav>
@@ -85,6 +86,7 @@
           <div class="rail-head"><span class="rail-title">Fuentes RSS</span></div>
           <div id="railFeedsList"></div>
         </div>
+        <div id="railMutedFeedsWrap" class="rail-full"></div>
       </aside>
 
       <!-- Listado / Grilla Central -->
@@ -94,6 +96,10 @@
             <input type="search" id="radarSearch" class="field" placeholder="Buscar por palabra, autor, lente o fuente...">
             <button type="button" id="btnToggleGrid" class="btn btn-sm" title="Cambiar vista Lista / Grilla">Grilla</button>
             <button type="button" id="btnRefreshRss" class="btn btn-sm" title="Recargar bandeja RSS">↻</button>
+          </div>
+          <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
+            <button type="button" id="btnSortAlgo" class="btn btn-sm btn-coral" title="Ordenar por sintonía con Whimsy POV y tus gustos">✨ Algoritmo</button>
+            <button type="button" id="btnSortRecent" class="btn btn-sm" title="Ordenar del más nuevo al más viejo">🕒 Recientes</button>
           </div>
           <div class="word-candidates" id="wordCandidatesRow"></div>
         </div>
@@ -112,6 +118,8 @@
             <button type="button" id="btnSaveToggle" class="btn btn-sm">★ Guardar</button>
             <button type="button" id="btnAddToGateras" class="btn btn-sand btn-sm">🟡 A Gateras</button>
             <button type="button" id="btnPickToMesa" class="btn btn-sage btn-sm">+ Pasar a Mesa</button>
+            <button type="button" id="btnDismissItem" class="btn btn-sm" title="Ocultar esta nota y entrenar el algoritmo">✕ Descartar</button>
+            <button type="button" id="btnMuteFeed" class="btn btn-sm" title="Sacar esta publicación del radar">🚫 Sacar fuente</button>
             <a id="btnExternalOpen" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-sm">Abrir fuente ↗</a>
           </div>
         </div>
@@ -123,24 +131,22 @@
          MODO 2: MESA DE PRODUCCIÓN / ESCALETA
          =================================================== -->
     <section id="viewMesa" class="mode-view mode2-grid">
-      <!-- Banco Elegido + Gateras -->
+      <!-- Banco Elegido + Archivo -->
       <aside class="bank-pane">
         <div class="pane-subtabs">
-          <button type="button" class="pane-subtab active" data-bank-tab="notes">Notas y citas</button>
-          <button type="button" class="pane-subtab" data-bank-tab="media">Medios elegidos</button>
+          <button type="button" class="pane-subtab active" data-bank-tab="notes">En Mesa (<span id="bankNotesCnt" class="tabular">0</span>)</button>
+          <button type="button" class="pane-subtab" data-bank-tab="media">Fotos/Videos (<span id="bankMediaCnt" class="tabular">0</span>)</button>
+          <button type="button" class="pane-subtab" data-bank-tab="archive">Archivo (<span id="bankArchiveCnt" class="tabular">0</span>)</button>
         </div>
         <div id="bankList" class="bank-scroll"></div>
-        <div class="gateras-box">
-          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
-            <span class="label-xs" style="margin:0;color:var(--sand);">🟡 En Gateras (Plan B)</span>
-            <span class="tabular" id="gaterasCountLabel" style="font-size:0.66rem;color:var(--muted);">0</span>
-          </div>
-          <div id="gaterasList" style="display:flex;flex-direction:column;gap:5px;"></div>
-        </div>
       </aside>
 
       <!-- Escaleta Dinesat + Barra de Ritmo -->
       <section class="escaleta-pane">
+        <div id="mesaGuideStrip" class="mesa-guide-strip">
+          <span><strong>Cómo se arma el programa:</strong> ① Tocá un bloque del centro · ② Desde la izquierda tocá <em>Ver</em>, <em>+ Bloque</em> o <em>+ Bloque nuevo</em> · ③ Mirá la previa a la derecha y pasá a Cabina.</span>
+          <button type="button" id="btnDismissMesaGuide" class="btn btn-sm btn-ghost" title="Ocultar guía">✕</button>
+        </div>
         <div class="escaleta-header">
           <div class="escaleta-top-row">
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
@@ -419,6 +425,29 @@
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
         <button type="button" id="btnDownloadBackup" class="btn btn-sand btn-sm">💾 Descargar Backup Estudio (.json)</button>
         <span class="muted-note">Para automatización post-vivo con cortes por tecla K en Fase 2: instalar ffmpeg en Mac con Homebrew.</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL VER / LEER NOTA GUARDADA EN MESA -->
+  <div id="noteViewModal" class="modal-backdrop">
+    <div class="modal-box" style="max-width:780px;">
+      <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;">
+        <div>
+          <span class="label-xs" id="noteViewSource">Fuente</span>
+          <h2 id="noteViewTitle" style="font-size:1.05rem;font-weight:800;line-height:1.25;">—</h2>
+        </div>
+        <button type="button" class="btn btn-sm" id="btnCloseNoteView">✕ Cerrar</button>
+      </div>
+      <div id="noteViewMedia" style="display:flex;gap:8px;overflow-x:auto;"></div>
+      <div id="noteViewBody" class="art-prose" translate="yes" style="max-height:46vh;overflow-y:auto;padding:12px 14px;border:1px solid var(--border);border-radius:8px;background:var(--surface);"></div>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+        <a id="noteViewExtLink" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-sm">Abrir fuente original ↗</a>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button type="button" class="btn btn-sm" id="btnNoteModalArchive">📦 Archivar</button>
+          <button type="button" class="btn btn-sm btn-sand" id="btnNoteModalNewBlock">+ Crear bloque nuevo</button>
+          <button type="button" class="btn btn-sm btn-sage" id="btnNoteModalInject">+ Sumar al bloque activo</button>
+        </div>
       </div>
     </div>
   </div>

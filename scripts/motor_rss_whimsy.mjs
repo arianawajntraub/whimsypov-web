@@ -89,7 +89,6 @@ const CORE_FEEDS = [
   { id: 'elpais-cultura', name: 'El País Cultura', url: 'https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/section/cultura/portada', siteUrl: 'https://elpais.com/cultura/', defaultCat: 'arrobar', defaultLens: 'Percepción del idioma', defaultRights: 'read_only', clock: '🇪🇸 MADRID', handle: '@el_pais' },
   { id: 'sobreciencia-uy', name: 'SobreCiencia Uruguay', url: 'https://sobreciencia.uy/feed/', siteUrl: 'https://sobreciencia.uy/', defaultCat: 'arrobar', defaultLens: 'Ciencia y buenas noticias científicas', defaultRights: 'read_only', clock: '🇺🇾 PUNTA DEL ESTE / MONTEVIDEO', handle: '@sobreciencia' },
   { id: 'nexciencia-uba', name: 'NEXciencia (Exactas UBA)', url: 'https://nexciencia.exactas.uba.ar/feed/', siteUrl: 'https://nexciencia.exactas.uba.ar/', defaultCat: 'arrobar', defaultLens: 'Ciencia y buenas noticias científicas', defaultRights: 'read_only', clock: '🇦🇷 BUENOS AIRES', handle: '@Exactas_UBA' },
-  { id: 'ladiaria-cultura', name: 'La Diaria Cultura (UY)', url: 'https://ladiaria.com.uy/feeds/articulos/?seccion=cultura', siteUrl: 'https://ladiaria.com.uy/cultura/', defaultCat: 'arrobar', defaultLens: 'Arte', defaultRights: 'read_only', clock: '🇺🇾 MONTEVIDEO / PDE', handle: '@ladigitaluy' },
   { id: 'eternacadencia', name: 'Eterna Cadencia Blog', url: 'https://www.eternacadencia.com.ar/blog/feed', siteUrl: 'https://www.eternacadencia.com.ar/blog', defaultCat: 'hilo', defaultLens: 'Libros', defaultRights: 'read_only', clock: '🇦🇷 BUENOS AIRES', handle: '@eternacadencia' }
 ];
 
@@ -177,6 +176,21 @@ function stripTags(html = '') {
     .replace(/<[^>]+>/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+const PROMO_FOOTER_RE = /(?:Do stories and artists like this matter to you\?[\s\S]*$|Become a [^.!?]{1,40}Member today[\s\S]*$|Support independent(?:\s+arts)? publishing[\s\S]*$|The (?:article|post)\s+['"‘“]?[^'"’”]+['"’”]?\s+appeared first on\s+[^\n.!?]+[\s\S]*$|Read more(?:\.\.\.|…)?\s*$|Continue reading[\s\S]*$)/gi;
+const JUNK_NEWS_RE = /\b(fútbol|copa libertadores|palmeiras|muslera|peñarol|fifa|adeom|pit-cnt|cuesta duarte|inac|inale|gremiales del sector cárnico|asamblea extraordinaria|paro general|cotización del dólar|siniestro de tránsito|homicidio|frente amplio|partido nacional|partido colorado)\b/i;
+
+function cleanSummaryText(str = '') {
+  return String(str)
+    .replace(PROMO_FOOTER_RE, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function isJunkNewsItem(item) {
+  const hay = `${item.title || ''} ${item.summary || ''} ${stripTags(item.rawHtml || '').slice(0, 600)}`;
+  return JUNK_NEWS_RE.test(hay);
 }
 
 function resolveUrl(candidate, baseUrl) {
@@ -372,7 +386,7 @@ function buildCleanReaderHtml(rawHtml = '', baseUrl = '', extractedImages = [], 
     const textOnly = stripTags(chunk);
     const hasImg = /<img\b[^>]+src="https?:\/\//i.test(chunk);
     if (textOnly.length > 20 || hasImg) {
-      if (!/suscrib|subscribe|cookie|newsletter|sign up/i.test(textOnly)) {
+      if (!/suscrib|subscribe|cookie|newsletter|sign up|do stories and artists like this matter|become a .*member today|support independent.*publishing|appeared first on/i.test(textOnly)) {
         allowedBlocks.push(chunk);
       }
     }
@@ -462,7 +476,7 @@ function parseFeedXml(xmlText, feedMeta) {
     const contentEncoded = getTag('content:encoded') || getTag('content') || '';
     const description = getTag('description') || getTag('summary') || '';
     const bestHtml = contentEncoded.length >= description.length ? contentEncoded : description;
-    const summaryText = stripTags(description || contentEncoded).slice(0, 320);
+    const summaryText = cleanSummaryText(stripTags(description || contentEncoded)).slice(0, 320);
 
     const xmlImgs = [];
     const seen = new Set();
@@ -515,7 +529,7 @@ function parseFeedXml(xmlText, feedMeta) {
       if (!xmlVideos.some(x => x.embedUrl === v.embedUrl)) xmlVideos.push(v);
     }
 
-    items.push({
+    const candidateItem = {
       feedId: feedMeta.id,
       feedName: feedMeta.name,
       feedUrl: feedMeta.url,
@@ -533,7 +547,10 @@ function parseFeedXml(xmlText, feedMeta) {
       summary: summaryText || title,
       images: xmlImgs,
       videos: xmlVideos
-    });
+    };
+    if (!isJunkNewsItem(candidateItem)) {
+      items.push(candidateItem);
+    }
     if (items.length >= 6) break;
   }
   return items;
@@ -592,7 +609,72 @@ function findHiloRojo(item, minutas, ytVideos) {
     minutaUrl: bestMinuta.url,
     videoTitle: bestVideo.title,
     videoUrl: bestVideo.url,
+    matchScore: Math.max(bestMinScore, bestVidScore),
     summaryLine: `Dialoga con tu Minuta W «${bestMinuta.title}» y con «${bestVideo.title}» en @whimsyPOV.`
+  };
+}
+
+const HIGH_SIGNAL_FEED_IDS = new Set([
+  'pdr', 'colossal', 'quanta', 'aeon', 'marginalian', 'vam', 'bhl',
+  'mubi', 'emergence', 'sapiens', 'minutaw', 'sobreciencia-uy',
+  'nexciencia-uba', 'eternacadencia'
+]);
+
+function computeWhimsyScore(item) {
+  const hay = `${item.title || ''} ${item.summary || ''} ${stripTags(item.cleanReaderHtml || '')}`.toLowerCase();
+  const reasons = [];
+
+  // 1. Coincidencias reales en las 18 Lentes (sin contar fallback defaultLens) -> hasta +32
+  let lensKeywordHits = 0;
+  for (const lens of EIGHTEEN_LENSES) {
+    for (const w of lens.words) {
+      if (hay.includes(w)) lensKeywordHits += 1;
+    }
+  }
+  const lensPts = Math.min(32, lensKeywordHits * 5);
+  if (lensPts >= 10) reasons.push((item.lenses && item.lenses[0]) || 'Lente Whimsy');
+
+  // 2. Coincidencias con TOP_WHIMSY_SIGNALS (ADN probado @whimsyPOV) -> hasta +28
+  let signalHits = 0;
+  for (const sig of TOP_WHIMSY_SIGNALS) {
+    for (const kw of sig.keywords) {
+      if (hay.includes(kw)) {
+        signalHits += 1;
+        break;
+      }
+    }
+  }
+  const signalPts = Math.min(28, signalHits * 9);
+  if (signalPts >= 9) reasons.push('ADN Whimsy');
+
+  // 3. Riqueza visual y archivo/derechos -> hasta +26
+  const hasRealImg = (item.images || []).some(im => !im.isFallback);
+  const hasVid = (item.videos || []).length > 0;
+  const hasOpenRights = item.defaultRights === 'own_cc0' || item.defaultRights === 'check_cc0'
+    || (item.images || []).some(im => im.rights === 'own_cc0' || im.rights === 'permission');
+  let mediaPts = 0;
+  if (hasRealImg) mediaPts += 10;
+  if (hasVid) mediaPts += 8;
+  if (hasOpenRights) {
+    mediaPts += 8;
+    if (reasons.length < 2) reasons.push('Archivo/CC0');
+  } else if (hasRealImg && reasons.length < 2) {
+    reasons.push('Visual');
+  }
+
+  // 4. Cruce con Palabra Rectora + Hilo Rojo real -> hasta +14
+  const wordPts = item.suggestedWord ? 8 : 0;
+  const hiloPts = (item.hiloRojo && (item.hiloRojo.matchScore || 0) >= 2) ? 6 : 0;
+
+  // 5. Fuente curada + frescura suave (últimos 10 días) -> hasta +16
+  const feedPts = HIGH_SIGNAL_FEED_IDS.has(item.feedId) ? 6 : 0;
+  const ageDays = Math.max(0, (Date.now() - new Date(item.publishedAt).getTime()) / 86400000);
+  const freshPts = ageDays <= 10 ? Math.round(10 - ageDays) : 0;
+
+  const total = Math.min(100, Math.max(1, Math.round(lensPts + signalPts + mediaPts + wordPts + hiloPts + feedPts + freshPts)));
+  return {
+    whimsyScore: total,
+    whimsyReasons: reasons.slice(0, 2)
   };
 }
 
@@ -872,20 +954,25 @@ async function main() {
     item.suggestedBucket = suggestion.suggestedBucket;
     item.suggestedWord = (suggestion.suggestedBucket || '').startsWith('tema:') ? suggestion.suggestedBucket.slice(5) : '';
     item.curatorialAngle = suggestion.curatorialAngle;
+    const rank = computeWhimsyScore(item);
+    item.whimsyScore = rank.whimsyScore;
+    item.whimsyReasons = rank.whimsyReasons;
     item.id = 'rss-' + crypto.createHash('sha1').update(`${item.feedId}-${item.link}`).digest('hex').slice(0, 14);
     delete item.rawHtml;
   }));
 
-  if (collected.length === 0 && fs.existsSync(OUTPUT_JSON)) {
+  const cleanCollected = collected.filter(it => !isJunkNewsItem(it));
+
+  if (cleanCollected.length === 0 && fs.existsSync(OUTPUT_JSON)) {
     console.log('⚠️ Sin artículos nuevos obtenidos; se conserva intacto rss-inbox-live.json.');
     return;
   }
 
-  collected.sort((a, b) => new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime());
+  cleanCollected.sort((a, b) => (b.whimsyScore - a.whimsyScore) || (new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime()));
 
   // Detector de Palabra Rectora candidata (3+ ítems en distintas lentes)
   const wordStats = new Map();
-  for (const it of collected) {
+  for (const it of cleanCollected) {
     if (!it.suggestedWord) continue;
     if (!wordStats.has(it.suggestedWord)) wordStats.set(it.suggestedWord, { word: it.suggestedWord, count: 0, lenses: new Set() });
     const entry = wordStats.get(it.suggestedWord);
@@ -899,18 +986,18 @@ async function main() {
 
   const output = {
     generatedAt: new Date().toISOString(),
-    totalItems: collected.length,
+    totalItems: cleanCollected.length,
     suggestedWords,
     topWhimsySignals: TOP_WHIMSY_SIGNALS,
     weeklySuggestedFeeds: WEEKLY_SUGGESTED_FEEDS,
     freeMusicTracks: FREE_MUSIC_BANK,
     topicBuckets: TOPIC_BUCKETS.map(b => b.key),
     feeds: feedStatuses,
-    items: collected
+    items: cleanCollected
   };
 
   fs.writeFileSync(OUTPUT_JSON, JSON.stringify(output, null, 2), 'utf8');
-  console.log(`\n🎉 Listo: ${collected.length} artículos enriquecidos guardados en ${OUTPUT_JSON}`);
+  console.log(`\n🎉 Listo: ${cleanCollected.length} artículos enriquecidos y rankeados guardados en ${OUTPUT_JSON}`);
 }
 
 main().catch((err) => {

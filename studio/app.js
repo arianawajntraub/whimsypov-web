@@ -6,6 +6,14 @@
 
   const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
+  const PROMO_CLEAN_RE = /(?:Do stories and artists like this matter to you\?[\s\S]*$|Become a [^\n.!?]{1,40}Member today[\s\S]*$|Support independent(?:\s+arts)? publishing[\s\S]*$|The (?:article|post)\s+['"‘“]?[^'"’”]+['"’”]?\s+appeared first on\s+[^\n.!?]+[\s\S]*$|Read more(?:\.\.\.|…)?\s*$)/gim;
+  function cleanPromoText(str = '') {
+    return String(str || '')
+      .replace(PROMO_CLEAN_RE, '')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim();
+  }
+
   const LENS_NAMES = [
     'Arte', 'Ciencia y buenas noticias científicas', 'Espiritualidad (cero autoayuda)',
     'La Biblia y filología antigua', 'Innovación abierta (Open Innovation)',
@@ -30,11 +38,13 @@
   // UI ephemeral state
   let currentMode = 'radar'; // radar | mesa | cabina
   let railMode = { type: 'filter', value: 'all' }; // filter | lens | feed | vault
+  let radarSortMode = 'algo'; // algo | recent
   let searchQuery = '';
   let viewAsGrid = false;
   let activeCandidateWord = '';
   let selectedItemId = null;
   let paperDarkTheme = false;
+  let activeNoteModalCtx = null;
 
   // Zoom overlay state
   let zoomOpen = false;
@@ -76,6 +86,42 @@
         const parsed = JSON.parse(raw);
         if (parsed && Array.isArray(parsed.programs) && parsed.programs.length) {
           parsed.trackCuration = parsed.trackCuration || { 'A-7': 'top3', 'A-2': 'top3', 'B-4': 'top3', 'B-9': 'cortina' };
+          parsed.mutedFeeds = Array.isArray(parsed.mutedFeeds) ? parsed.mutedFeeds : ['ladiaria-cultura'];
+          if (!parsed.mutedFeeds.includes('ladiaria-cultura') && parsed._v10CleanedLaDiaria !== true) {
+            parsed.mutedFeeds.push('ladiaria-cultura');
+            parsed._v10CleanedLaDiaria = true;
+          }
+          parsed.dismissedIds = Array.isArray(parsed.dismissedIds) ? parsed.dismissedIds : [];
+          parsed.archivedNotes = Array.isArray(parsed.archivedNotes) ? parsed.archivedNotes : [];
+          parsed.algoBoosts = parsed.algoBoosts && typeof parsed.algoBoosts === 'object'
+            ? { feeds: parsed.algoBoosts.feeds || {}, lenses: parsed.algoBoosts.lenses || {} }
+            : { feeds: {}, lenses: {} };
+          parsed.mesaGuideDismissed = !!parsed.mesaGuideDismissed;
+
+          // Limpieza automática de duplicados y restos promocionales ingleses
+          const seenNoteKeys = new Set();
+          const dedupedNotes = [];
+          for (const n of parsed.chosenNotes || []) {
+            const cleanQ = cleanPromoText(n.quote || '');
+            const key = `${(n.itemId || n.title || '').toLowerCase()}::${cleanQ.slice(0, 90).toLowerCase()}`;
+            if (seenNoteKeys.has(key)) continue;
+            seenNoteKeys.add(key);
+            dedupedNotes.push({
+              ...n,
+              quote: cleanQ || n.title || '',
+              usedInBlockIds: Array.isArray(n.usedInBlockIds) ? n.usedInBlockIds : [],
+              images: Array.isArray(n.images) ? n.images : []
+            });
+          }
+          parsed.chosenNotes = dedupedNotes;
+
+          for (const p of parsed.programs) {
+            for (const b of p.bloques || []) {
+              if (b.guion && /Do stories and artists like this matter|appeared first on Colossal/i.test(b.guion)) {
+                b.guion = cleanPromoText(b.guion);
+              }
+            }
+          }
           return parsed;
         }
       }
@@ -86,9 +132,15 @@
       programs: [pilot],
       readIds: [],
       savedIds: [],
+      mutedFeeds: ['ladiaria-cultura'],
+      _v10CleanedLaDiaria: true,
+      dismissedIds: [],
+      algoBoosts: { feeds: {}, lenses: {} },
+      mesaGuideDismissed: false,
       customRadarItems: [],
-      chosenNotes: [], // { id, title, sourceName, quote, url, lenses, createdAt }
+      chosenNotes: [], // { id, itemId, title, sourceName, quote, url, lenses, thumbUrl, images, fullHtml, usedInBlockIds, createdAt }
       chosenMedia: [], // { id, url, vaultId, kind, name, rights, noDerivatives, credit, sourceUrl, permissionRef }
+      archivedNotes: [],
       gateras: [], // { id, title, sourceName, summary, url, media }
       rightsOverrides: {}, // mediaKey -> { rights, noDerivatives, credit }
       trackCuration: { 'A-7': 'top3', 'A-2': 'top3', 'B-4': 'top3', 'B-9': 'cortina' }
@@ -211,13 +263,75 @@
     return [...customItems, ...vaultAsItems, ...rssItems];
   }
 
+  function getItemAlgoScore(it) {
+    if (!it) return 0;
+    const base = typeof it.whimsyScore === 'number' ? it.whimsyScore : 50;
+    const boosts = state.algoBoosts || { feeds: {}, lenses: {} };
+    const fBoost = Number(boosts.feeds?.[it.feedId] || 0);
+    const lBoost = (it.lenses || []).reduce((acc, ln) => acc + Number(boosts.lenses?.[ln] || 0), 0);
+    const savedBoost = (state.savedIds || []).includes(it.id) ? 8 : 0;
+    const customBoost = it.origin === 'custom' ? 25 : 0;
+    return Math.max(0, Math.min(120, Math.round(base + fBoost + lBoost + savedBoost + customBoost)));
+  }
+
+  function adjustAlgoBoost(it, delta) {
+    if (!it) return;
+    state.algoBoosts = state.algoBoosts || { feeds: {}, lenses: {} };
+    if (it.feedId && it.feedId !== 'vault' && it.feedId !== 'custom') {
+      state.algoBoosts.feeds[it.feedId] = Math.max(-20, Math.min(25, (state.algoBoosts.feeds[it.feedId] || 0) + delta));
+    }
+    for (const ln of it.lenses || []) {
+      if (ln === 'Archivo propio') continue;
+      state.algoBoosts.lenses[ln] = Math.max(-15, Math.min(20, (state.algoBoosts.lenses[ln] || 0) + delta));
+    }
+  }
+
+  function dismissItem(itemId) {
+    const it = getUnifiedRadarItems().find(x => x.id === itemId);
+    if (!it || it.origin === 'vault') return;
+    state.dismissedIds = state.dismissedIds || [];
+    if (!state.dismissedIds.includes(itemId)) state.dismissedIds.push(itemId);
+    adjustAlgoBoost(it, -2);
+    if (selectedItemId === itemId) {
+      const idx = filteredItems.findIndex(x => x.id === itemId);
+      const next = filteredItems[idx + 1] || filteredItems[idx - 1] || null;
+      selectedItemId = next ? next.id : null;
+    }
+    saveState('✕ Nota descartada · algoritmo ajustado');
+    renderAll();
+  }
+
+  function muteFeed(feedId, feedName = '') {
+    if (!feedId || feedId === 'vault' || feedId === 'custom') return;
+    state.mutedFeeds = state.mutedFeeds || [];
+    if (!state.mutedFeeds.includes(feedId)) state.mutedFeeds.push(feedId);
+    if (railMode.type === 'feed' && railMode.value === feedId) {
+      railMode = { type: 'filter', value: 'all' };
+    }
+    saveState(`🚫 Fuente sacada${feedName ? ': ' + feedName : ''}`);
+    renderAll();
+  }
+
+  function unmuteFeed(feedId) {
+    state.mutedFeeds = (state.mutedFeeds || []).filter(x => x !== feedId);
+    saveState('✓ Fuente restaurada al radar');
+    renderAll();
+  }
+
   function applyFilters() {
     const all = getUnifiedRadarItems();
+    const muted = new Set(state.mutedFeeds || []);
+    const dismissed = new Set(state.dismissedIds || []);
     const q = searchQuery.trim().toLowerCase();
 
     filteredItems = all.filter(it => {
+      if (it.origin !== 'vault') {
+        if (muted.has(it.feedId)) return false;
+        if (dismissed.has(it.id)) return false;
+      }
+
       if (railMode.type === 'filter') {
-        if (railMode.value === 'all' && it.origin === 'vault') return true;
+        if (railMode.value === 'all' && it.origin === 'vault') return false;
         if (railMode.value === 'unread') return it.origin !== 'vault' && !state.readIds.includes(it.id);
         if (railMode.value === 'saved') return state.savedIds.includes(it.id);
         if (railMode.value === 'with_video') return (it.videos || []).length > 0;
@@ -241,6 +355,16 @@
       }
       return true;
     });
+
+    if (radarSortMode === 'algo') {
+      filteredItems.sort((a, b) => {
+        const diff = getItemAlgoScore(b) - getItemAlgoScore(a);
+        if (diff !== 0) return diff;
+        return new Date(b.publishedAt || 0).getTime() - new Date(a.publishedAt || 0).getTime();
+      });
+    } else {
+      filteredItems.sort((a, b) => new Date(b.publishedAt || 0).getTime() - new Date(a.publishedAt || 0).getTime());
+    }
 
     if (!filteredItems.some(x => x.id === selectedItemId)) {
       selectedItemId = filteredItems[0]?.id || null;
@@ -277,12 +401,20 @@
 
   function renderRail() {
     const all = getUnifiedRadarItems();
-    const rssOnly = all.filter(i => i.origin !== 'vault');
-    document.getElementById('cntAll').textContent = String(all.length);
+    const muted = new Set(state.mutedFeeds || []);
+    const dismissed = new Set(state.dismissedIds || []);
+    const rssOnly = all.filter(i => i.origin !== 'vault' && !muted.has(i.feedId) && !dismissed.has(i.id));
+    const activeVisible = all.filter(i => i.origin !== 'vault' ? (!muted.has(i.feedId) && !dismissed.has(i.id)) : true);
+    document.getElementById('cntAll').textContent = String(rssOnly.length);
     document.getElementById('cntUnread').textContent = String(rssOnly.filter(i => !state.readIds.includes(i.id)).length);
-    document.getElementById('cntSaved').textContent = String(state.savedIds.length);
-    document.getElementById('cntVideo').textContent = String(all.filter(i => (i.videos || []).length > 0).length);
+    document.getElementById('cntSaved').textContent = String(activeVisible.filter(i => state.savedIds.includes(i.id)).length);
+    document.getElementById('cntVideo').textContent = String(activeVisible.filter(i => (i.videos || []).length > 0).length);
     document.getElementById('cntVaultAll').textContent = String(vaultMediaList.length);
+
+    const bAlgo = document.getElementById('btnSortAlgo');
+    const bRec = document.getElementById('btnSortRecent');
+    if (bAlgo) bAlgo.classList.toggle('btn-coral', radarSortMode === 'algo');
+    if (bRec) bRec.classList.toggle('btn-coral', radarSortMode === 'recent');
 
     document.querySelectorAll('#railNovedadesGroup .rail-btn').forEach(b => {
       b.classList.toggle('active', railMode.type === 'filter' && railMode.value === b.dataset.filter);
@@ -310,8 +442,32 @@
     }
     document.getElementById('railFeedsList').innerHTML = Array.from(feedCounts.values()).map(fd => {
       const act = railMode.type === 'feed' && railMode.value === fd.id;
-      return `<button type="button" class="rail-btn ${act ? 'active' : ''}" data-feed="${esc(fd.id)}"><span class="lbl">${esc(fd.name)}</span><span class="pill-cnt tabular">${fd.count}</span></button>`;
+      return `<div class="rail-feed-row">
+        <button type="button" class="rail-btn ${act ? 'active' : ''}" data-feed="${esc(fd.id)}"><span class="lbl">${esc(fd.name)}</span><span class="pill-cnt tabular">${fd.count}</span></button>
+        ${fd.id !== 'custom' ? `<button type="button" class="btn btn-ghost rail-feed-del" data-mute-feed="${esc(fd.id)}" data-mute-name="${esc(fd.name)}" title="Sacar esta publicación del radar">✕</button>` : ''}
+      </div>`;
     }).join('');
+
+    const mutedWrap = document.getElementById('railMutedFeedsWrap');
+    if (mutedWrap) {
+      const mutedList = (state.mutedFeeds || []).filter(fid => fid !== 'ladiaria-cultura');
+      if (!mutedList.length) {
+        mutedWrap.innerHTML = '';
+      } else {
+        const nameMap = new Map((rssData.feeds || []).map(f => [f.id, f.name]));
+        mutedWrap.innerHTML = `
+          <details style="margin-top:6px;">
+            <summary class="rail-title" style="cursor:pointer;">Fuentes sacadas (${mutedList.length})</summary>
+            <div style="display:flex;flex-direction:column;gap:4px;margin-top:6px;">
+              ${mutedList.map(fid => `<div style="display:flex;align-items:center;justify-content:space-between;gap:4px;font-size:0.68rem;color:var(--muted);">
+                <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(nameMap.get(fid) || fid)}</span>
+                <button type="button" class="btn btn-sm" data-unmute-feed="${esc(fid)}">Restaurar</button>
+              </div>`).join('')}
+            </div>
+          </details>
+        `;
+      }
+    }
   }
 
   function renderWordCandidates() {
@@ -386,6 +542,7 @@
       const leadR = media[0]?.rights || it.defaultRights || 'read_only';
       const rm = RIGHTS_META[leadR] || RIGHTS_META.read_only;
       const dateStr = it.publishedAt ? new Date(it.publishedAt).toLocaleDateString('es-UY', { day: '2-digit', month: 'short' }) : '';
+      const score = it.origin !== 'vault' ? getItemAlgoScore(it) : null;
 
       return `<div class="feed-card ${isSel ? 'selected' : ''}" data-item-id="${esc(it.id)}">
         ${it.videos?.[0] && !it.images?.[0]
@@ -398,8 +555,14 @@
           </div>
           <div class="feed-title">${esc(it.title)}</div>
           <div class="feed-foot">
-            <span class="r-badge ${rm.cls}">${rm.short}</span>
-            <span style="font-size:0.64rem;color:var(--muted);">${isSaved ? '★ ' : ''}${esc((it.lenses || [])[0] || '')}</span>
+            <div style="display:flex;align-items:center;gap:4px;min-width:0;">
+              <span class="r-badge ${rm.cls}">${rm.short}</span>
+              ${score !== null ? `<span class="feed-score-pill tabular" title="${esc((it.whimsyReasons || []).join(' · ') || 'Afinidad Whimsy')}">✨ ${score}</span>` : ''}
+            </div>
+            <div style="display:flex;align-items:center;gap:4px;">
+              <span style="font-size:0.64rem;color:var(--muted);">${isSaved ? '★ ' : ''}${esc((it.lenses || [])[0] || '')}</span>
+              ${it.origin !== 'vault' ? `<button type="button" class="btn btn-sm btn-ghost" style="padding:1px 5px;font-size:0.62rem;" data-dismiss-item="${esc(it.id)}" title="Descartar nota">✕</button>` : ''}
+            </div>
           </div>
         </div>
       </div>`;
@@ -410,10 +573,14 @@
     const body = document.getElementById('readerBody');
     const extBtn = document.getElementById('btnExternalOpen');
     const saveBtn = document.getElementById('btnSaveToggle');
+    const pickBtn = document.getElementById('btnPickToMesa');
+    const disBtn = document.getElementById('btnDismissItem');
+    const muteBtn = document.getElementById('btnMuteFeed');
     const item = filteredItems.find(x => x.id === selectedItemId);
 
     if (!item) {
       body.innerHTML = '<div style="padding:32px;" class="muted-note">Seleccioná una novedad o un archivo propio a la izquierda para leerlo, agrandarlo o pasarlo a la Mesa.</div>';
+      if (pickBtn) { pickBtn.textContent = '+ Pasar a Mesa'; pickBtn.classList.remove('active'); }
       return;
     }
 
@@ -436,6 +603,13 @@
       saveBtn.textContent = saved ? '★ Guardado' : '☆ Guardar';
       saveBtn.classList.toggle('active', saved);
     }
+    if (pickBtn) {
+      const alreadyInMesa = (state.chosenNotes || []).some(n => n.itemId === item.id || n.title === item.title);
+      pickBtn.textContent = alreadyInMesa ? '✓ En Mesa (ir →)' : '+ Pasar a Mesa';
+      pickBtn.classList.toggle('active', alreadyInMesa);
+    }
+    if (disBtn) disBtn.style.display = item.origin !== 'vault' ? 'inline-flex' : 'none';
+    if (muteBtn) muteBtn.style.display = (item.origin !== 'vault' && item.feedId !== 'custom') ? 'inline-flex' : 'none';
 
     const media = getItemMediaList(item);
     const chosenUrls = new Set(state.chosenMedia.map(m => m.url));
@@ -450,7 +624,7 @@
               ? `<video class="media-tile-preview" src="${esc(m.url)}" muted loop playsinline data-zoom-idx="${idx}"></video>`
               : `<img class="media-tile-preview" src="${esc(m.url)}" alt="${esc(m.name)}" data-zoom-idx="${idx}">`}
             <div class="media-tile-actions">
-              <span class="r-badge ${rm.cls}" title="${esc(rm.label)}">${rm.short}${m.noDerivatives ? ' · ND' : ''}</span>
+              <span class="r-badge ${rm.cls}" title="${esc(rm.label)}">${rm.short}${m.noDerivatives ? ' · Sin recorte' : ''}</span>
               <div style="display:flex;gap:4px;">
                 <button type="button" class="btn btn-sm ${isPicked ? 'btn-sage active' : 'btn-sage'}" style="flex:1;" data-pick-media-idx="${idx}">${isPicked ? '✓ Elegido' : '+ Elegir'}</button>
                 <button type="button" class="btn btn-sm" data-zoom-idx="${idx}" title="Lupa fullscreen">⤢</button>
@@ -483,18 +657,23 @@
           </div>
         </details>` : '';
 
+    const algoScore = item.origin !== 'vault' ? getItemAlgoScore(item) : null;
+    const reasonsTxt = (item.whimsyReasons || []).length ? ` (${item.whimsyReasons.join(' · ')})` : '';
+    const cleanSummary = cleanPromoText(item.summary || item.title);
+
     body.innerHTML = `
       ${stripHtml}
-      <article class="article-paper ${paperDarkTheme ? 'theme-dark' : ''}" id="articleProseRoot">
+      <article class="article-paper ${paperDarkTheme ? 'theme-dark' : ''}" id="articleProseRoot" translate="yes">
         <h2>${esc(item.title)}</h2>
         <div class="art-meta">
           <span>${esc(item.feedName)}</span>
           <span>·</span>
           <span>${esc((item.lenses || []).join(' · '))}</span>
+          ${algoScore !== null ? `<span class="feed-score-pill tabular">✨ ${algoScore} pts${esc(reasonsTxt)}</span>` : ''}
           ${item.suggestedWord ? `<span>· Palabra: ${esc(item.suggestedWord)}</span>` : ''}
           <button type="button" id="btnReaderPaperToggle" class="btn btn-sm" style="margin-left:auto;">Papel / Oscuro</button>
         </div>
-        <div class="art-prose">${item.cleanReaderHtml || `<p>${esc(item.summary)}</p>`}</div>
+        <div class="art-prose">${item.cleanReaderHtml || `<p>${esc(cleanSummary)}</p>`}</div>
       </article>
       <div class="reader-details-bar">
         ${hilo}${prot}
@@ -609,19 +788,36 @@
   // ==========================================================
   function addNoteToMesa(item, quoteOverride = '') {
     if (!item) return;
+    const rawQuote = cleanPromoText(quoteOverride || item.summary || item.title);
+    const cleanQ = rawQuote || item.title;
+    const normKey = `${(item.id || item.title || '').toLowerCase()}::${cleanQ.slice(0, 90).toLowerCase()}`;
+    const already = (state.chosenNotes || []).some(n => `${(n.itemId || n.title || '').toLowerCase()}::${cleanPromoText(n.quote || '').slice(0, 90).toLowerCase()}` === normKey);
+    if (already) {
+      toast('✓ Ya estaba en tu Mesa');
+      renderReaderPane();
+      return;
+    }
+
+    const mediaList = getItemMediaList(item);
     const entry = {
       id: `note-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
       itemId: item.id,
       title: item.title,
       sourceName: item.feedName,
-      quote: quoteOverride || item.summary || item.title,
+      quote: cleanQ,
       url: item.link || '',
       lenses: item.lenses || [],
       protagonist: item.protagonist || null,
+      thumbUrl: getItemLeadThumb(item),
+      images: mediaList.slice(0, 6),
+      fullHtml: item.cleanReaderHtml || `<p>${esc(cleanQ)}</p>`,
+      usedInBlockIds: [],
       createdAt: new Date().toISOString()
     };
     state.chosenNotes.unshift(entry);
+    adjustAlgoBoost(item, 6);
     saveState('✓ Pasado a Mesa de Producción');
+    renderReaderPane();
     if (currentMode === 'mesa') renderMesa();
   }
 
@@ -663,8 +859,94 @@
   // ==========================================================
   // MODO 2: MESA DE PRODUCCIÓN / ESCALETA DINESAT
   // ==========================================================
+  function findNoteSourceItem(note) {
+    if (!note) return null;
+    const all = getUnifiedRadarItems();
+    return all.find(it => (note.itemId && it.id === note.itemId) || (note.title && it.title === note.title)) || null;
+  }
+
+  function resolveRichNote(note) {
+    if (!note) return note;
+    const src = findNoteSourceItem(note);
+    const thumb = note.thumbUrl || (src ? getItemLeadThumb(src) : '');
+    const images = (note.images && note.images.length) ? note.images : (src ? getItemMediaList(src).slice(0, 6) : []);
+    const fullHtml = note.fullHtml || src?.cleanReaderHtml || `<p>${esc(cleanPromoText(note.quote || note.summary || note.title))}</p>`;
+    return { ...note, thumbUrl: thumb, images, fullHtml };
+  }
+
+  function openNoteModal(rawNote, sourceType, idx) {
+    const rich = resolveRichNote(rawNote);
+    if (!rich) return;
+    activeNoteModalCtx = { note: rich, sourceType, idx };
+    document.getElementById('noteViewSource').textContent = `${rich.sourceName || 'Whimsy Pre-Pro'} · ${(rich.lenses || []).join(' · ') || 'Nota guardada'}`;
+    document.getElementById('noteViewTitle').textContent = rich.title || 'Sin título';
+    const mediaBox = document.getElementById('noteViewMedia');
+    mediaBox.innerHTML = (rich.images || []).slice(0, 4).map(m => (
+      m.kind === 'video'
+        ? `<video src="${esc(m.url)}" controls muted style="height:120px;border-radius:6px;background:var(--bg);"></video>`
+        : `<img src="${esc(m.url)}" alt="" style="height:120px;border-radius:6px;object-fit:cover;">`
+    )).join('');
+    document.getElementById('noteViewBody').innerHTML = rich.fullHtml || `<p>${esc(cleanPromoText(rich.quote || rich.summary || ''))}</p>`;
+    const ext = document.getElementById('noteViewExtLink');
+    if (rich.url) { ext.href = rich.url; ext.style.display = 'inline-flex'; }
+    else { ext.style.display = 'none'; }
+
+    const archBtn = document.getElementById('btnNoteModalArchive');
+    archBtn.style.display = sourceType === 'notes' ? 'inline-flex' : 'none';
+    document.getElementById('noteViewModal').classList.add('open');
+  }
+
+  function injectNoteIntoBlock(note, blk) {
+    if (!note || !blk) return;
+    const rich = resolveRichNote(note);
+    const cleanQ = cleanPromoText(rich.quote || rich.summary || rich.title);
+    blk.guion = (blk.guion ? blk.guion + '\n\n' : '') + `${cleanQ}${rich.sourceName ? ` (${rich.sourceName})` : ''}`;
+    const firstAirMedia = (rich.images || []).find(m => RIGHTS_META[m.rights]?.canAir) || (rich.images || [])[0];
+    if (firstAirMedia) {
+      blk.medios = blk.medios || [];
+      if (!blk.medios.some(x => x.url === firstAirMedia.url)) {
+        blk.medios.push({ ...firstAirMedia, target: firstAirMedia.target || 'right' });
+      }
+    }
+    note.usedInBlockIds = Array.isArray(note.usedInBlockIds) ? note.usedInBlockIds : [];
+    if (!note.usedInBlockIds.includes(blk.id)) note.usedInBlockIds.push(blk.id);
+    saveState(`✓ Sumado a «${blk.titulo.slice(0, 26)}»`);
+    renderMesa();
+  }
+
+  function createBlockFromNote(note) {
+    if (!note) return;
+    const prog = getActiveProgram();
+    const rich = resolveRichNote(note);
+    const cleanQ = cleanPromoText(rich.quote || rich.summary || rich.title);
+    const newId = 'blk-' + Date.now().toString(36);
+    const firstMedia = (rich.images || [])[0];
+    const insertIdx = Math.max(1, prog.bloques.length - 1);
+    const newBlk = {
+      id: newId,
+      tipo: 'lente_cultura',
+      titulo: (rich.title || 'Bloque nuevo').slice(0, 56),
+      duracionSeg: 180,
+      cifraMonumental: prog.palabraRectora || '—',
+      genderRef: null,
+      pistaId: prog.episodeTrackIds[0] || '',
+      disenoSonoro: Editorial.DEFAULT_SOUND_DESIGN_BY_TYPE?.lente_cultura || 'Barrida → cama media -22 dB',
+      guion: `${cleanQ}${rich.sourceName ? `\n(${rich.sourceName})` : ''}`,
+      medios: firstMedia ? [{ ...firstMedia, target: 'right' }] : []
+    };
+    prog.bloques.splice(insertIdx, 0, newBlk);
+    note.usedInBlockIds = Array.isArray(note.usedInBlockIds) ? note.usedInBlockIds : [];
+    note.usedInBlockIds.push(newId);
+    selectedBlockId = newId;
+    saveState('✓ Bloque nuevo creado en la escaleta');
+    renderMesa();
+  }
+
   function renderMesa() {
     const prog = getActiveProgram();
+    const guideEl = document.getElementById('mesaGuideStrip');
+    if (guideEl) guideEl.style.display = state.mesaGuideDismissed ? 'none' : 'flex';
+
     document.getElementById('mesaWordInput').value = prog.palabraRectora || 'PIEL';
     document.getElementById('mesaWordPresets').innerHTML = ['PIEL', 'PAPEL', 'ÁRBOL', 'ANIMAL', 'HILO', 'SOMBRA']
       .map(w => `<button type="button" class="chip ${prog.palabraRectora === w ? 'active' : ''}" data-preset-word="${w}">${w}</button>`).join('');
@@ -686,59 +968,112 @@
 
   function renderBankAndGateras() {
     const el = document.getElementById('bankList');
+    const prog = getActiveProgram();
+    const selIdx = prog.bloques.findIndex(b => b.id === selectedBlockId);
+    const selNum = String((selIdx >= 0 ? selIdx : 0) + 1).padStart(2, '0');
+
+    const notesCnt = document.getElementById('bankNotesCnt');
+    const mediaCnt = document.getElementById('bankMediaCnt');
+    const archCnt = document.getElementById('bankArchiveCnt');
+    if (notesCnt) notesCnt.textContent = String((state.chosenNotes || []).length);
+    if (mediaCnt) mediaCnt.textContent = String((state.chosenMedia || []).length);
+    if (archCnt) archCnt.textContent = String((state.archivedNotes || []).length + (state.gateras || []).length);
+
+    document.querySelectorAll('[data-bank-tab]').forEach(t => {
+      t.classList.toggle('active', t.dataset.bankTab === bankTab);
+    });
+
     if (bankTab === 'notes') {
       if (!state.chosenNotes.length) {
-        el.innerHTML = '<div class="muted-note" style="padding:10px;">Elegí notas o subrayá citas en Modo 1 para tenerlas a mano y arrastrarlas a tu escaleta.</div>';
+        el.innerHTML = '<div class="muted-note" style="padding:12px;">Elegí notas o subrayá citas en <strong>1. Mesa de Pre-Pro</strong> para usarlas acá, abrirlas o armar bloques nuevos.</div>';
       } else {
-        el.innerHTML = state.chosenNotes.map((n, idx) => (
-          `<div class="bank-chip-item" draggable="true" data-drag-type="note" data-drag-idx="${idx}">
-            <div style="font-size:0.72rem;font-weight:800;line-height:1.25;">${esc(n.title)}</div>
-            <div class="muted-note" style="display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;">${esc(n.quote)}</div>
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:4px;">
-              <button type="button" class="btn btn-sm btn-sage" data-inject-note="${idx}">+ Al bloque</button>
-              <button type="button" class="btn btn-sm btn-ghost" data-del-note="${idx}">✕</button>
+        el.innerHTML = state.chosenNotes.map((rawN, idx) => {
+          const n = resolveRichNote(rawN);
+          const usedBadges = (n.usedInBlockIds || []).map(bid => {
+            const bi = prog.bloques.findIndex(x => x.id === bid);
+            return bi >= 0 ? `#${String(bi + 1).padStart(2, '0')}` : null;
+          }).filter(Boolean);
+          return `<div class="bank-chip-item" draggable="true" data-drag-type="note" data-drag-idx="${idx}">
+            <div style="display:flex;gap:8px;align-items:flex-start;">
+              ${n.thumbUrl ? `<img class="bank-thumb" src="${esc(n.thumbUrl)}" alt="" loading="lazy">` : ''}
+              <div style="min-width:0;flex:1;">
+                <div style="font-size:0.72rem;font-weight:800;line-height:1.25;">${esc(n.title)}</div>
+                <div style="font-size:0.62rem;color:var(--muted);">${esc(n.sourceName || '')}</div>
+              </div>
             </div>
-          </div>`
-        )).join('');
+            <div class="muted-note" style="display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;">${esc(cleanPromoText(n.quote))}</div>
+            ${usedBadges.length ? `<div><span class="r-badge r-own_cc0">✓ Usado en Bloque ${esc(usedBadges.join(', '))}</span></div>` : ''}
+            <div style="display:flex;flex-wrap:wrap;gap:4px;align-items:center;">
+              <button type="button" class="btn btn-sm" data-view-note="${idx}" title="Abrir nota completa">👁️ Ver</button>
+              <button type="button" class="btn btn-sm btn-sage" data-inject-note="${idx}" title="Sumar al bloque #${selNum}">+ Bloque #${selNum}</button>
+              <button type="button" class="btn btn-sm btn-sand" data-new-block-note="${idx}" title="Crear un bloque nuevo con esta nota">+ Nuevo</button>
+              <button type="button" class="btn btn-sm btn-ghost" data-archive-note="${idx}" title="Mover a Archivo" style="margin-left:auto;">📦</button>
+              <button type="button" class="btn btn-sm btn-ghost" data-del-note="${idx}" title="Quitar de Mesa">✕</button>
+            </div>
+          </div>`;
+        }).join('');
       }
-    } else {
+    } else if (bankTab === 'media') {
       const combined = [...state.chosenMedia];
       if (!combined.length) {
-        el.innerHTML = '<div class="muted-note" style="padding:10px;">Marcá "+ Elegir" sobre fotos o videos de tus fuentes o Mi Mediateca.</div>';
+        el.innerHTML = '<div class="muted-note" style="padding:12px;">Marcá <strong>+ Elegir</strong> sobre fotos o videos en Pre-Pro o arrastrá desde Mi Mediateca.</div>';
       } else {
         el.innerHTML = combined.map((m, idx) => {
           const rm = RIGHTS_META[m.rights] || RIGHTS_META.read_only;
           return `<div class="bank-chip-item" draggable="true" data-drag-type="media" data-drag-idx="${idx}">
             <div style="display:flex;gap:8px;align-items:center;">
               ${m.kind === 'video'
-                ? `<video src="${esc(m.url)}" style="width:46px;height:46px;object-fit:cover;border-radius:4px;" muted></video>`
-                : `<img src="${esc(m.url)}" style="width:46px;height:46px;object-fit:cover;border-radius:4px;">`}
+                ? `<video src="${esc(m.url)}" class="bank-thumb" muted></video>`
+                : `<img src="${esc(m.url)}" class="bank-thumb">`}
               <div style="min-width:0;flex:1;">
                 <div style="font-size:0.7rem;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(m.name)}</div>
                 <span class="r-badge ${rm.cls}">${rm.short}</span>
               </div>
             </div>
             <div style="display:flex;justify-content:space-between;gap:4px;">
-              <button type="button" class="btn btn-sm btn-sage" data-inject-media="${idx}">+ Al bloque</button>
-              <button type="button" class="btn btn-sm btn-ghost" data-del-media="${idx}">✕</button>
+              <button type="button" class="btn btn-sm btn-sage" data-inject-media="${idx}">📺 A Bloque #${selNum}</button>
+              <button type="button" class="btn btn-sm btn-ghost" data-del-media="${idx}" title="Quitar">✕</button>
             </div>
           </div>`;
         }).join('');
       }
+    } else {
+      const arch = state.archivedNotes || [];
+      const gat = state.gateras || [];
+      if (!arch.length && !gat.length) {
+        el.innerHTML = '<div class="muted-note" style="padding:12px;">Todavía no hay notas archivadas ni temas en Plan B (Gateras).</div>';
+      } else {
+        const archHtml = arch.map((n, ai) => (
+          `<div class="bank-chip-item">
+            <div style="display:flex;justify-content:space-between;gap:6px;align-items:center;">
+              <span class="r-badge r-own_cc0">📦 Archivado</span>
+              <span style="font-size:0.62rem;color:var(--muted);">${esc(n.sourceName || '')}</span>
+            </div>
+            <div style="font-size:0.72rem;font-weight:800;line-height:1.25;">${esc(n.title)}</div>
+            <div style="display:flex;gap:4px;flex-wrap:wrap;">
+              <button type="button" class="btn btn-sm" data-view-arch="${ai}">👁️ Ver</button>
+              <button type="button" class="btn btn-sm btn-sage" data-restore-arch="${ai}">↩ Traer a Mesa</button>
+              <button type="button" class="btn btn-sm btn-ghost" data-del-arch="${ai}" style="margin-left:auto;">✕</button>
+            </div>
+          </div>`
+        )).join('');
+        const gatHtml = gat.map((g, gi) => (
+          `<div class="bank-chip-item">
+            <div style="display:flex;justify-content:space-between;gap:6px;align-items:center;">
+              <span class="r-badge r-permission">🟡 Plan B (Gateras)</span>
+              <span style="font-size:0.62rem;color:var(--muted);">${esc(g.sourceName || '')}</span>
+            </div>
+            <div style="font-size:0.72rem;font-weight:800;line-height:1.25;">${esc(g.title)}</div>
+            <div style="display:flex;gap:4px;flex-wrap:wrap;">
+              <button type="button" class="btn btn-sm" data-view-gat="${gi}">👁️ Ver</button>
+              <button type="button" class="btn btn-sm btn-sage" data-restore-gat="${gi}">↩ Traer a Mesa</button>
+              <button type="button" class="btn btn-sm btn-ghost" data-del-gatera="${gi}" style="margin-left:auto;">✕</button>
+            </div>
+          </div>`
+        )).join('');
+        el.innerHTML = archHtml + gatHtml;
+      }
     }
-
-    document.getElementById('gaterasCountLabel').textContent = String(state.gateras.length);
-    document.getElementById('gaterasList').innerHTML = state.gateras.length
-      ? state.gateras.map((g, idx) => (
-        `<div style="border:1px solid var(--border);border-radius:6px;padding:6px;background:var(--surface);display:flex;justify-content:space-between;gap:6px;align-items:center;">
-          <div style="min-width:0;">
-            <div style="font-size:0.7rem;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(g.title)}</div>
-            <div style="font-size:0.62rem;color:var(--muted);">${esc(g.sourceName)}</div>
-          </div>
-          <button type="button" class="btn btn-sm btn-ghost" data-del-gatera="${idx}">✕</button>
-        </div>`
-      )).join('')
-      : '<div class="muted-note">Sin temas de Plan B todavía.</div>';
   }
 
   function renderRhythmAndBadges() {
@@ -813,22 +1148,27 @@
         const rm = RIGHTS_META[m.rights] || RIGHTS_META.read_only;
         return `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 8px;border:1px solid var(--border);border-radius:6px;background:var(--bg);">
           <div style="display:flex;align-items:center;gap:8px;min-width:0;flex:1;">
-            <span class="r-badge ${rm.cls}">${rm.short}</span>
-            <span style="font-size:0.72rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(m.name)}</span>
+            ${m.kind === 'video'
+              ? `<video src="${esc(m.url)}" style="width:38px;height:38px;border-radius:4px;object-fit:cover;flex-shrink:0;" muted></video>`
+              : `<img src="${esc(m.url)}" alt="" style="width:38px;height:38px;border-radius:4px;object-fit:cover;flex-shrink:0;">`}
+            <div style="min-width:0;flex:1;">
+              <div style="font-size:0.72rem;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(m.name)}</div>
+              <span class="r-badge ${rm.cls}">${rm.short}</span>
+            </div>
           </div>
-          <div style="display:flex;align-items:center;gap:4px;">
-            <label style="font-size:0.65rem;display:flex;align-items:center;gap:3px;cursor:pointer;" title="CC BY-ND: sin filtros ni recortes">
-              <input type="checkbox" data-media-nd="${esc(b.id)}:${mi}" ${m.noDerivatives ? 'checked' : ''}> ND
+          <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+            <label style="font-size:0.65rem;display:flex;align-items:center;gap:3px;cursor:pointer;" title="Protegido sin filtros ni recortes">
+              <input type="checkbox" data-media-nd="${esc(b.id)}:${mi}" ${m.noDerivatives ? 'checked' : ''}> Sin recorte
             </label>
             <select class="tb-select" data-media-target="${esc(b.id)}:${mi}" style="padding:2px 5px;font-size:0.66rem;">
-              <option value="right" ${m.target === 'right' ? 'selected' : ''}>Ala Derecha</option>
+              <option value="right" ${m.target === 'right' ? 'selected' : ''}>Ala derecha</option>
               <option value="center" ${m.target === 'center' ? 'selected' : ''}>Centro 9:16</option>
-              <option value="cine-16x9" ${m.target === 'cine-16x9' ? 'selected' : ''}>Cine 16:9</option>
+              <option value="cine-16x9" ${m.target === 'cine-16x9' ? 'selected' : ''}>Pantalla completa</option>
             </select>
             <button type="button" class="btn btn-sm btn-ghost" data-remove-bmedia="${esc(b.id)}:${mi}">✕</button>
           </div>
         </div>`;
-      }).join('') : '<div class="muted-note">Arrastrá fotos o videos desde Medios elegidos (columna izquierda) hasta este bloque.</div>';
+      }).join('') : '<div class="muted-note">Arrastrá fotos o videos desde la izquierda o sumalos con «+ Bloque» para proyectarlos al aire.</div>';
 
       return `<div class="block-card ${isOpen ? 'selected' : ''}" data-block-id="${esc(b.id)}" draggable="true">
         <div class="block-head" data-toggle-block="${esc(b.id)}">
@@ -843,47 +1183,61 @@
         </div>
 
         ${isOpen ? `<div class="block-body">
-          <div class="grid-3">
-            <div><span class="label-xs">Título de bloque</span><input type="text" class="field" data-b-field="titulo" data-bid="${esc(b.id)}" value="${esc(b.titulo)}"></div>
-            <div><span class="label-xs">Cifra monumental (izq.)</span><input type="text" class="field" data-b-field="cifraMonumental" data-bid="${esc(b.id)}" value="${esc(b.cifraMonumental || '')}"></div>
-            <div><span class="label-xs">Duración estimada (seg)</span><input type="number" class="field tabular" data-b-field="duracionSeg" data-bid="${esc(b.id)}" value="${Number(b.duracionSeg) || 60}" min="5" step="5"></div>
+          <div style="display:grid;grid-template-columns:1fr 120px auto;gap:8px;align-items:end;">
+            <div><span class="label-xs">Título del bloque</span><input type="text" class="field" data-b-field="titulo" data-bid="${esc(b.id)}" value="${esc(b.titulo)}"></div>
+            <div><span class="label-xs">Duración (seg)</span><input type="number" class="field tabular" data-b-field="duracionSeg" data-bid="${esc(b.id)}" value="${Number(b.duracionSeg) || 60}" min="5" step="5"></div>
+            <button type="button" class="btn btn-sm btn-coral" data-preview-block="${esc(b.id)}">📺 Ver en monitor</button>
           </div>
-          <div class="grid-3">
-            <div>
-              <span class="label-xs">Tipo</span>
-              <select class="tb-select" style="width:100%;max-width:none;" data-b-field="tipo" data-bid="${esc(b.id)}">
-                ${Editorial.BLOCK_TYPES.map(t => `<option value="${esc(t.id)}" ${b.tipo === t.id ? 'selected' : ''}>${esc(t.label)}</option>`).join('')}
-              </select>
-            </div>
-            <div>
-              <span class="label-xs">Pista sugerida</span>
-              <select class="tb-select" style="width:100%;max-width:none;" data-b-field="pistaId" data-bid="${esc(b.id)}">${trackOpts}</select>
-            </div>
-            <div>
-              <span class="label-xs">Paridad 80/20</span>
-              <select class="tb-select" style="width:100%;max-width:none;" data-b-field="genderRef" data-bid="${esc(b.id)}">
-                <option value="" ${!b.genderRef ? 'selected' : ''}>Sin persona eje</option>
-                <option value="mujer" ${b.genderRef === 'mujer' ? 'selected' : ''}>Referente Mujer (80%)</option>
-                <option value="hombre" ${b.genderRef === 'hombre' ? 'selected' : ''}>Referente Hombre (20%)</option>
-              </select>
-            </div>
-          </div>
-          <div>
-            <span class="label-xs">Diseño sonoro de esta instancia (barrida, cama, silencio, fade)</span>
-            <input type="text" class="field" data-b-field="disenoSonoro" data-bid="${esc(b.id)}" value="${esc(b.disenoSonoro || '')}" placeholder="Ej. Silencio 1,5s → Barrida → Cama rítmica -22 dB → Fade 3s">
-          </div>
-          <div>
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
-              <span class="label-xs" style="margin:0;">Guion hablado (140 PPM ≈ ${Editorial.formatMMSS(speechSec)})</span>
+
+          <div class="block-section-box">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <span class="label-xs" style="margin:0;">1. Guion o punteo hablado (140 PPM ≈ ${Editorial.formatMMSS(speechSec)})</span>
               <span style="font-size:0.65rem;font-weight:700;color:${lint.ok ? 'var(--sage)' : 'var(--coral)'};">${lint.ok ? '● Estilo limpio' : '⚠ ' + esc(lint.warnings[0])}</span>
             </div>
             <textarea class="field" rows="5" data-b-field="guion" data-bid="${esc(b.id)}">${esc(b.guion || '')}</textarea>
           </div>
-          ${guestBoxHtml}
-          <div style="display:flex;flex-direction:column;gap:5px;">
-            <span class="label-xs">Medios del bloque (para aire)</span>
+
+          <div class="block-section-box">
+            <span class="label-xs" style="margin:0;">2. Qué se ve en pantalla (visuales de este bloque)</span>
             ${mediasHtml}
           </div>
+
+          <div class="block-section-box">
+            <span class="label-xs" style="margin:0;">3. Música y diseño sonoro</span>
+            <div class="grid-2">
+              <div>
+                <span class="label-xs">Pista de este bloque</span>
+                <select class="tb-select" style="width:100%;max-width:none;" data-b-field="pistaId" data-bid="${esc(b.id)}">${trackOpts}</select>
+              </div>
+              <div>
+                <span class="label-xs">Diseño sonoro (barrida, cama, silencio, fade)</span>
+                <input type="text" class="field" data-b-field="disenoSonoro" data-bid="${esc(b.id)}" value="${esc(b.disenoSonoro || '')}" placeholder="Ej. Silencio 1,5s → Barrida → Cama rítmica -22 dB → Fade 3s">
+              </div>
+            </div>
+          </div>
+
+          ${guestBoxHtml}
+
+          <details class="block-adv-details">
+            <summary>▸ Estructura y control (tipo de bloque, cifra lateral, paridad 80/20)</summary>
+            <div class="grid-3">
+              <div>
+                <span class="label-xs">Tipo de bloque</span>
+                <select class="tb-select" style="width:100%;max-width:none;" data-b-field="tipo" data-bid="${esc(b.id)}">
+                  ${Editorial.BLOCK_TYPES.map(t => `<option value="${esc(t.id)}" ${b.tipo === t.id ? 'selected' : ''}>${esc(t.label)}</option>`).join('')}
+                </select>
+              </div>
+              <div><span class="label-xs">Cifra lateral (izq.)</span><input type="text" class="field" data-b-field="cifraMonumental" data-bid="${esc(b.id)}" value="${esc(b.cifraMonumental || '')}"></div>
+              <div>
+                <span class="label-xs">Paridad 80/20</span>
+                <select class="tb-select" style="width:100%;max-width:none;" data-b-field="genderRef" data-bid="${esc(b.id)}">
+                  <option value="" ${!b.genderRef ? 'selected' : ''}>Sin persona eje</option>
+                  <option value="mujer" ${b.genderRef === 'mujer' ? 'selected' : ''}>Referente Mujer (80%)</option>
+                  <option value="hombre" ${b.genderRef === 'hombre' ? 'selected' : ''}>Referente Hombre (20%)</option>
+                </select>
+              </div>
+            </div>
+          </details>
         </div>` : ''}
       </div>`;
     }).join('');
@@ -933,13 +1287,13 @@
                   <div style="font-size:0.62rem;color:var(--muted);">${esc(t.bpm)} BPM</div>
                 </div>
                 <button type="button" class="btn btn-sm ${st === 'cortina' ? 'btn-coral' : (st === 'top3' ? 'btn-sand' : '')}" data-cycle-curation="${esc(t.id)}" title="Clic para cambiar entre Rotación, Top 3 semanal y Cortina fija">${curLabel[st]}</button>
-                <button type="button" class="btn btn-sm ${inEp ? 'btn-sage active' : ''}" data-toggle-ep-track="${esc(t.id)}" title="Incluir en las 6 pistas de la Cabina">${inEp ? '✓ En Deck' : '+ Deck'}</button>
+                <button type="button" class="btn btn-sm ${inEp ? 'btn-sage active' : ''}" data-toggle-ep-track="${esc(t.id)}" title="Incluir en las 6 pistas de la Cabina">${inEp ? '✓ En Cabina' : '+ Cabina'}</button>
               </div>`;
             }).join('')}
           </div>
         </div>
       `;
-      scaleIframeInside(document.getElementById('inspPreviewWrap'));
+      requestAnimationFrame(() => scaleIframeInside(document.getElementById('inspPreviewWrap')));
       pushToObsFromBlock(selB);
     } else if (inspTab === 'guests') {
       el.innerHTML = `
@@ -1076,7 +1430,7 @@
           <div style="padding:7px;display:flex;flex-direction:column;gap:5px;">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:4px;">
               <span class="r-badge ${rm.cls}">${rm.short}</span>
-              <span style="font-size:0.66rem;color:var(--muted);">${m.noDerivatives ? 'ND' : ''}</span>
+              <span style="font-size:0.66rem;color:var(--muted);">${m.noDerivatives ? 'Sin recorte' : ''}</span>
             </div>
             <div style="font-size:0.7rem;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(m.name)}</div>
             <div style="display:flex;gap:4px;">
@@ -1390,6 +1744,18 @@
     });
 
     document.getElementById('railPane').addEventListener('click', (ev) => {
+      const muteBtn = ev.target.closest('[data-mute-feed]');
+      if (muteBtn) {
+        ev.stopPropagation();
+        muteFeed(muteBtn.dataset.muteFeed, muteBtn.dataset.muteName || '');
+        return;
+      }
+      const unmuteBtn = ev.target.closest('[data-unmute-feed]');
+      if (unmuteBtn) {
+        ev.stopPropagation();
+        unmuteFeed(unmuteBtn.dataset.unmuteFeed);
+        return;
+      }
       const b = ev.target.closest('.rail-btn');
       if (!b) return;
       if (b.dataset.filter) railMode = { type: 'filter', value: b.dataset.filter };
@@ -1465,6 +1831,14 @@
       renderAll();
       toast('↻ Bandeja RSS actualizada');
     });
+    document.getElementById('btnSortAlgo').addEventListener('click', () => {
+      radarSortMode = 'algo';
+      renderAll();
+    });
+    document.getElementById('btnSortRecent').addEventListener('click', () => {
+      radarSortMode = 'recent';
+      renderAll();
+    });
     document.getElementById('wordCandidatesRow').addEventListener('click', (e) => {
       const chip = e.target.closest('[data-word]');
       if (!chip) return;
@@ -1473,6 +1847,12 @@
     });
 
     document.getElementById('radarListScroll').addEventListener('click', (e) => {
+      const dis = e.target.closest('[data-dismiss-item]');
+      if (dis) {
+        e.stopPropagation();
+        dismissItem(dis.dataset.dismissItem);
+        return;
+      }
       const card = e.target.closest('[data-item-id]');
       if (!card) return;
       selectedItemId = card.dataset.itemId;
@@ -1500,19 +1880,37 @@
     document.getElementById('btnOpenZoom').addEventListener('click', () => openZoomOverlay('read', 0));
     document.getElementById('btnSaveToggle').addEventListener('click', () => {
       if (!selectedItemId) return;
+      const it = filteredItems.find(x => x.id === selectedItemId);
       const idx = state.savedIds.indexOf(selectedItemId);
-      if (idx >= 0) state.savedIds.splice(idx, 1);
-      else state.savedIds.push(selectedItemId);
+      if (idx >= 0) {
+        state.savedIds.splice(idx, 1);
+      } else {
+        state.savedIds.push(selectedItemId);
+        if (it) adjustAlgoBoost(it, 6);
+      }
       saveState();
       renderAll();
     });
     document.getElementById('btnPickToMesa').addEventListener('click', () => {
       const it = filteredItems.find(x => x.id === selectedItemId);
-      if (it) addNoteToMesa(it);
+      if (!it) return;
+      const already = (state.chosenNotes || []).some(n => n.itemId === it.id || n.title === it.title);
+      if (already) {
+        switchMode('mesa');
+        return;
+      }
+      addNoteToMesa(it);
     });
     document.getElementById('btnAddToGateras').addEventListener('click', () => {
       const it = filteredItems.find(x => x.id === selectedItemId);
       if (it) addItemToGateras(it);
+    });
+    document.getElementById('btnDismissItem').addEventListener('click', () => {
+      if (selectedItemId) dismissItem(selectedItemId);
+    });
+    document.getElementById('btnMuteFeed').addEventListener('click', () => {
+      const it = filteredItems.find(x => x.id === selectedItemId);
+      if (it) muteFeed(it.feedId, it.feedName);
     });
 
     document.getElementById('readerBody').addEventListener('click', (e) => {
@@ -1653,6 +2051,13 @@
       });
     });
 
+    document.getElementById('btnDismissMesaGuide').addEventListener('click', () => {
+      state.mesaGuideDismissed = true;
+      saveState();
+      const g = document.getElementById('mesaGuideStrip');
+      if (g) g.style.display = 'none';
+    });
+
     document.getElementById('viewMesa').addEventListener('click', (e) => {
       const prog = getActiveProgram();
       const presetWord = e.target.closest('[data-preset-word]');
@@ -1668,16 +2073,97 @@
         renderInspector();
         return;
       }
+      const viewN = e.target.closest('[data-view-note]');
+      if (viewN) {
+        const idx = Number(viewN.dataset.viewNote);
+        openNoteModal(state.chosenNotes[idx], 'notes', idx);
+        return;
+      }
       const injN = e.target.closest('[data-inject-note]');
       if (injN) {
         const note = state.chosenNotes[Number(injN.dataset.injectNote)];
         const blk = prog.bloques.find(b => b.id === selectedBlockId) || prog.bloques[0];
-        if (note && blk) {
-          blk.guion = (blk.guion ? blk.guion + '\n\n' : '') + `${note.quote} (${note.sourceName})`;
-          saveState('✓ Cita agregada al bloque');
-          renderBlocksList();
-          renderRhythmAndBadges();
+        injectNoteIntoBlock(note, blk);
+        return;
+      }
+      const newBN = e.target.closest('[data-new-block-note]');
+      if (newBN) {
+        const note = state.chosenNotes[Number(newBN.dataset.newBlockNote)];
+        createBlockFromNote(note);
+        return;
+      }
+      const archN = e.target.closest('[data-archive-note]');
+      if (archN) {
+        const idx = Number(archN.dataset.archiveNote);
+        const [moved] = state.chosenNotes.splice(idx, 1);
+        if (moved) {
+          state.archivedNotes = state.archivedNotes || [];
+          state.archivedNotes.unshift(moved);
+          saveState('📦 Guardado en Archivo');
+          renderMesa();
         }
+        return;
+      }
+      const viewA = e.target.closest('[data-view-arch]');
+      if (viewA) {
+        const idx = Number(viewA.dataset.viewArch);
+        openNoteModal(state.archivedNotes[idx], 'archive', idx);
+        return;
+      }
+      const restA = e.target.closest('[data-restore-arch]');
+      if (restA) {
+        const idx = Number(restA.dataset.restoreArch);
+        const [moved] = state.archivedNotes.splice(idx, 1);
+        if (moved) {
+          state.chosenNotes.unshift(moved);
+          saveState('↩ Devuelto a En Mesa');
+          bankTab = 'notes';
+          renderMesa();
+        }
+        return;
+      }
+      const delA = e.target.closest('[data-del-arch]');
+      if (delA) {
+        state.archivedNotes.splice(Number(delA.dataset.delArch), 1);
+        saveState();
+        renderBankAndGateras();
+        return;
+      }
+      const viewG = e.target.closest('[data-view-gat]');
+      if (viewG) {
+        const idx = Number(viewG.dataset.viewGat);
+        openNoteModal(state.gateras[idx], 'gateras', idx);
+        return;
+      }
+      const restG = e.target.closest('[data-restore-gat]');
+      if (restG) {
+        const idx = Number(restG.dataset.restoreGat);
+        const [g] = state.gateras.splice(idx, 1);
+        if (g) {
+          state.chosenNotes.unshift({
+            id: g.id,
+            itemId: g.itemId,
+            title: g.title,
+            sourceName: g.sourceName,
+            quote: cleanPromoText(g.summary || g.title),
+            url: g.url || '',
+            lenses: [],
+            images: g.medios || [],
+            usedInBlockIds: [],
+            createdAt: new Date().toISOString()
+          });
+          saveState('↩ Pasado de Plan B a En Mesa');
+          bankTab = 'notes';
+          renderMesa();
+        }
+        return;
+      }
+      const prevBlkBtn = e.target.closest('[data-preview-block]');
+      if (prevBlkBtn) {
+        selectedBlockId = prevBlkBtn.dataset.previewBlock;
+        const blk = prog.bloques.find(b => b.id === selectedBlockId);
+        pushToObsFromBlock(blk);
+        toast('📺 Bloque proyectado en previa');
         return;
       }
       const injM = e.target.closest('[data-inject-media]');
@@ -1984,8 +2470,8 @@
         } else if (data.kind === 'note' && targetBlk) {
           const n = state.chosenNotes[data.idx];
           if (n) {
-            targetBlk.guion = (targetBlk.guion ? targetBlk.guion + '\n\n' : '') + `${n.quote} (${n.sourceName})`;
-            saveState('✓ Cita soltada en bloque'); renderBlocksList(); renderRhythmAndBadges();
+            selectedBlockId = targetBlk.id;
+            injectNoteIntoBlock(n, targetBlk);
           }
         } else if (data.kind === 'media' && targetBlk) {
           const m = state.chosenMedia[data.idx];
@@ -2243,6 +2729,42 @@
         renderBarridasSetup();
         if (currentMode === 'cabina') renderCabina();
       }
+    });
+
+    document.getElementById('btnCloseNoteView').addEventListener('click', () => {
+      document.getElementById('noteViewModal').classList.remove('open');
+      activeNoteModalCtx = null;
+    });
+    document.getElementById('btnNoteModalInject').addEventListener('click', () => {
+      if (!activeNoteModalCtx?.note) return;
+      const prog = getActiveProgram();
+      const blk = prog.bloques.find(b => b.id === selectedBlockId) || prog.bloques[0];
+      injectNoteIntoBlock(activeNoteModalCtx.note, blk);
+      document.getElementById('noteViewModal').classList.remove('open');
+      activeNoteModalCtx = null;
+    });
+    document.getElementById('btnNoteModalNewBlock').addEventListener('click', () => {
+      if (!activeNoteModalCtx?.note) return;
+      createBlockFromNote(activeNoteModalCtx.note);
+      document.getElementById('noteViewModal').classList.remove('open');
+      activeNoteModalCtx = null;
+    });
+    document.getElementById('btnNoteModalArchive').addEventListener('click', () => {
+      if (!activeNoteModalCtx || activeNoteModalCtx.sourceType !== 'notes') return;
+      const [moved] = state.chosenNotes.splice(activeNoteModalCtx.idx, 1);
+      if (moved) {
+        state.archivedNotes = state.archivedNotes || [];
+        state.archivedNotes.unshift(moved);
+        saveState('📦 Guardado en Archivo');
+        renderMesa();
+      }
+      document.getElementById('noteViewModal').classList.remove('open');
+      activeNoteModalCtx = null;
+    });
+
+    window.addEventListener('resize', () => {
+      scaleIframeInside(document.getElementById('inspPreviewWrap'));
+      scaleIframeInside(document.getElementById('cabinMonitorWrap'));
     });
 
     document.getElementById('btnDownloadBackup').addEventListener('click', async () => {
