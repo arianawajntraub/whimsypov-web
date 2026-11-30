@@ -7,6 +7,7 @@
       "count": 7,
       "lensesCount": 6,
       "lenses": [
+        "Poesía",
         "Libros",
         "Arte",
         "Poesía",
@@ -62,7 +63,7 @@
     },
     {
       "word": "Botánica",
-      "count": 2,
+      "count": 3,
       "lensesCount": 3,
       "lenses": [
         "Ciencia y buenas noticias científicas",
@@ -747,10 +748,10 @@
       "count": 6
     },
     {
-      "id": "mit-medialab",
-      "name": "MIT Media Lab",
-      "url": "https://www.media.mit.edu/feed/",
-      "siteUrl": "https://www.media.mit.edu/",
+      "id": "mubi",
+      "name": "MUBI Notebook",
+      "url": "https://mubi.com/en/notebook/posts.rss",
+      "siteUrl": "https://mubi.com/en/notebook",
       "ok": false,
       "count": 0,
       "error": "HTTP 404"
@@ -786,14 +787,6 @@
       "siteUrl": "https://www.themarginalian.org/",
       "ok": true,
       "count": 6
-    },
-    {
-      "id": "nexciencia-uba",
-      "name": "NEXciencia (Exactas UBA)",
-      "url": "https://nexciencia.exactas.uba.ar/feed/",
-      "siteUrl": "https://nexciencia.exactas.uba.ar/",
-      "ok": true,
-      "count": 5
     },
     {
       "id": "eternacadencia",
@@ -1693,6 +1686,31 @@
           "url": "https://storage.theconversation.com/871sh3o1zg19woe4azk1i9xlhyth",
           "caption": "Imagen extraída de la fuente original",
           "rights": "read_only"
+        },
+        {
+          "url": "https://th-thumbnailer.cdn-si-edu.com/7cwEFBHeJMrXybMc1WeqS1A_EUc=/1000x750/filters:no_upscale():focal(539x403:540x404)/https://tf-cmsv2-smithsonianmag-media.s3.amazonaws.com/filer_public/47/ed/47ed97cd-6ef6-47e8-976a-82a5566cf0e7/nov2026_j12_artastronomers_copy.jpg",
+          "caption": "The Evening Star",
+          "rights": "read_only"
+        },
+        {
+          "url": "https://th-thumbnailer.cdn-si-edu.com/zzRLTt5aAApiF8BgsfyTEJF2Lc8=/fit-in/300x400/https://tf-cmsv2-smithsonianmag-media.s3.amazonaws.com/filer_public/93/55/9355363a-7072-47d9-ad17-a35e22de47a0/nov2026_-_web_cover_1024.jpg",
+          "caption": "Cover image of the Smithsonian Magazine November 2026 issue",
+          "rights": "read_only"
+        },
+        {
+          "url": "https://th-thumbnailer.cdn-si-edu.com/C7qiOnQsqIHeQmQ2RYXHug7Hc24=/fit-in/1072x0/filters:focal(683x455:684x456)/https://tf-cmsv2-smithsonianmag-media.s3.amazonaws.com/filer_public/d3/d1/d3d14c7f-e605-4e2b-bb67-4f8c38ecd685/nov2026_j08_artastronomers.jpg",
+          "caption": "Prof. Don Olson",
+          "rights": "read_only"
+        },
+        {
+          "url": "https://th-thumbnailer.cdn-si-edu.com/qbc28mlk5HrJ24o1RfAqqlH49CA=/fit-in/1072x0/filters:focal(481x371:482x372)/https://tf-cmsv2-smithsonianmag-media.s3.amazonaws.com/filer_public/2c/06/2c06ee10-55e7-459c-ba8e-6ae7fbaae514/nov2026_j09_artastronomers.jpg",
+          "caption": "Claude Monet’s Impression, Sunrise",
+          "rights": "read_only"
+        },
+        {
+          "url": "https://th-thumbnailer.cdn-si-edu.com/0YhWsSYQg9H7vArvQWdiW1apFOg=/fit-in/1072x0/filters:focal(140x167:141x168)/https://tf-cmsv2-smithsonianmag-media.s3.amazonaws.com/filer_public/a5/4d/a54d6d68-4082-4fdb-9b44-c019b266fe0b/nov2026_j07_artastronomers.jpg",
+          "caption": "Friedrich",
+          "rights": "read_only"
         }
       ],
       "videos": [
@@ -1797,6 +1815,31 @@
         {
           "url": "https://cdn8.openculture.com/2026/11/29222748/images-12.jpeg",
           "caption": "Imagen principal del artículo",
+          "rights": "read_only"
+        },
+        {
+          "url": "https://th-thumbnailer.cdn-si-edu.com/Mi7vEj7TQUoYEUWNigEVYus5BnY=/600x400/filters:focal(3000x2014:3001x2015)/https://tf-cmsv2-smithsonianmag-media.s3.amazonaws.com/filer_public/99/e4/99e46e64-6a13-4866-a903-e1f2fbe035d8/31271b20-86ca-11f1-a9e4-2a948d4c43ec_wwdbts00025300ppi_cmyk.jpg",
+          "caption": "Imagen en alta resolución de la fuente",
+          "rights": "read_only"
+        },
+        {
+          "url": "https://th-thumbnailer.cdn-si-edu.com/J_p2LHjy5nxPs7xo3CRtj4R8JF4=/768x512/filters:focal(3000x2014:3001x2015)/https://tf-cmsv2-smithsonianmag-media.s3.amazonaws.com/filer_public/99/e4/99e46e64-6a13-4866-a903-e1f2fbe035d8/31271b20-86ca-11f1-a9e4-2a948d4c43ec_wwdbts00025300ppi_cmyk.jpg",
+          "caption": "Imagen en alta resolución de la fuente",
+          "rights": "read_only"
+        },
+        {
+          "url": "https://th-thumbnailer.cdn-si-edu.com/MkKK8y73oEX3sxLNxROI9qtBnR8=/1026x684/filters:focal(3000x2014:3001x2015)/https://tf-cmsv2-smithsonianmag-media.s3.amazonaws.com/filer_public/99/e4/99e46e64-6a13-4866-a903-e1f2fbe035d8/31271b20-86ca-11f1-a9e4-2a948d4c43ec_wwdbts00025300ppi_cmyk.jpg",
+          "caption": "Imagen en alta resolución de la fuente",
+          "rights": "read_only"
+        },
+        {
+          "url": "https://www.smithsonianmag.com/static/smithsonianmag/img/youtube-white-logo.8f2627848a7a.png",
+          "caption": "YouTube Logo",
+          "rights": "read_only"
+        },
+        {
+          "url": "https://i.ytimg.com/vi/dtr5JL1zkiM/maxresdefault.jpg",
+          "caption": "Wildwood - Official Trailer",
           "rights": "read_only"
         }
       ],
@@ -3403,7 +3446,7 @@
       "hiloRojo": {
         "minutaTitle": "Morfología y Disrupción: Del Alnashetri al MACBA",
         "minutaUrl": "https://arianawajntraub.substack.com/p/morfologia-y-disrupcion-del-alnashetri",
-        "videoTitle": "Oráculo Barroco para el Caos Moderno | Gracián vs. VUCA (Audio Inmersivo) 🧠📻",
+        "videoTitle": "Oráculo Barroco para el Caos Moderno | Baltasar Gracián",
         "videoUrl": "https://www.youtube.com/watch?v=0dM2Y205VjU",
         "matchScore": 2,
         "summaryLine": "Dialoga con tu Minuta W «Morfología y Disrupción: Del Alnashetri al MACBA» y con «Oráculo Barroco para el Caos Moderno | Gracián vs. VUCA (Audio Inmersivo) 🧠📻» en @whimsyPOV."
