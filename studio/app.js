@@ -52,6 +52,74 @@
   let readerLangView = state.preferredReadMode || 'orig'; // orig | es | bi
   let translatingItemId = null;
   let trCache = loadTrCache();
+  let inspOpenNoteCtx = null;
+  let activeSpeechRec = null;
+  let activeSpeechBtn = null;
+
+  function toggleSpeechDictation(onAppendText, btnEl) {
+    const prevBtn = activeSpeechBtn;
+    if (activeSpeechRec) {
+      try { activeSpeechRec.stop(); } catch {}
+      activeSpeechRec = null;
+      if (prevBtn) {
+        prevBtn.classList.remove('mic-recording');
+        prevBtn.textContent = '🎙️ Dictar';
+      }
+      activeSpeechBtn = null;
+      if (prevBtn === btnEl) return;
+    }
+
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) {
+      toast('Este navegador no soporta dictado directo (usá Chrome o Dictado de Mac con tecla Fn)');
+      return;
+    }
+    try {
+      const rec = new SR();
+      rec.lang = 'es-UY';
+      rec.continuous = true;
+      rec.interimResults = false;
+      rec.onresult = (ev) => {
+        let chunk = '';
+        for (let i = ev.resultIndex; i < ev.results.length; i++) {
+          if (ev.results[i].isFinal) {
+            chunk += (chunk ? ' ' : '') + ev.results[i][0].transcript;
+          }
+        }
+        const clean = chunk.trim();
+        if (clean) onAppendText(clean);
+      };
+      rec.onerror = () => {
+        if (btnEl) {
+          btnEl.classList.remove('mic-recording');
+          btnEl.textContent = '🎙️ Dictar';
+        }
+        activeSpeechRec = null;
+        activeSpeechBtn = null;
+        toast('No se pudo activar el micrófono para dictar');
+      };
+      rec.onend = () => {
+        if (btnEl) {
+          btnEl.classList.remove('mic-recording');
+          btnEl.textContent = '🎙️ Dictar';
+        }
+        if (activeSpeechRec === rec) {
+          activeSpeechRec = null;
+          activeSpeechBtn = null;
+        }
+      };
+      rec.start();
+      activeSpeechRec = rec;
+      activeSpeechBtn = btnEl;
+      if (btnEl) {
+        btnEl.classList.add('mic-recording');
+        btnEl.textContent = '⏹ Detener';
+      }
+      toast('🎙️ Escuchando... hablá tranquila y tocá Detener al terminar');
+    } catch {
+      toast('No se pudo iniciar el dictado por voz');
+    }
+  }
 
   function loadTrCache() {
     try {
@@ -192,8 +260,10 @@
       saveState();
     }
     if (targetMode === 'orig') {
-      if (isModal) renderNoteViewModalBody();
-      else {
+      if (isModal) {
+        renderNoteViewModalBody();
+        if (inspTab === 'note') renderInspector();
+      } else {
         renderReaderPane();
         if (zoomOpen) renderZoomOverlay();
       }
@@ -202,20 +272,26 @@
 
     const detLang = detectLang(`${item.title || ''} ${item.summary || ''}`);
     if (detLang === 'es') {
-      if (isModal) renderNoteViewModalBody();
-      else { renderReaderPane(); if (zoomOpen) renderZoomOverlay(); }
+      if (isModal) {
+        renderNoteViewModalBody();
+        if (inspTab === 'note') renderInspector();
+      } else { renderReaderPane(); if (zoomOpen) renderZoomOverlay(); }
       return;
     }
 
     if (item._trReady) {
-      if (isModal) renderNoteViewModalBody();
-      else { renderReaderPane(); if (zoomOpen) renderZoomOverlay(); }
+      if (isModal) {
+        renderNoteViewModalBody();
+        if (inspTab === 'note') renderInspector();
+      } else { renderReaderPane(); if (zoomOpen) renderZoomOverlay(); }
       return;
     }
 
     translatingItemId = item.id || item.title;
-    if (isModal) renderNoteViewModalBody();
-    else { renderReaderPane(); if (zoomOpen) renderZoomOverlay(); }
+    if (isModal) {
+      renderNoteViewModalBody();
+      if (inspTab === 'note') renderInspector();
+    } else { renderReaderPane(); if (zoomOpen) renderZoomOverlay(); }
 
     const rawHtml = item.cleanReaderHtml || item.fullHtml || '';
     const cleanSummary = cleanPromoText(item.summary || item.quote || item.title || '');
@@ -225,8 +301,10 @@
       item._trFailed = true;
       translatingItemId = null;
       toast('No se pudo traducir ahora (sin conexión o límite temporal)');
-      if (isModal) renderNoteViewModalBody();
-      else { renderReaderPane(); if (zoomOpen) renderZoomOverlay(); }
+      if (isModal) {
+        renderNoteViewModalBody();
+        if (inspTab === 'note') renderInspector();
+      } else { renderReaderPane(); if (zoomOpen) renderZoomOverlay(); }
       return;
     }
     item._trFailed = false;
@@ -246,8 +324,10 @@
     item._trReady = true;
     translatingItemId = null;
 
-    if (isModal) renderNoteViewModalBody();
-    else {
+    if (isModal) {
+      renderNoteViewModalBody();
+      if (inspTab === 'note') renderInspector();
+    } else {
       renderReaderPane();
       if (zoomOpen) renderZoomOverlay();
     }
@@ -306,28 +386,62 @@
           parsed.mesaGuideDismissed = !!parsed.mesaGuideDismissed;
           parsed.preferredReadMode = parsed.preferredReadMode || 'orig';
           parsed.preferredMesaLang = parsed.preferredMesaLang || 'es';
+          parsed.itemNotes = (parsed.itemNotes && typeof parsed.itemNotes === 'object') ? parsed.itemNotes : {};
 
-          // Limpieza automática de duplicados y restos promocionales ingleses
+          const GENERIC_MEDIA_RE = /^(imagen en alta resolución de la fuente|imagen extraída de la fuente original|imagen principal del artículo|lámina de |imagen de )/i;
+          const cleanMediaItemName = (m, fallbackTitle, idx) => {
+            if (!m || !m.name || GENERIC_MEDIA_RE.test(m.name.trim())) {
+              return `${(fallbackTitle || m?.credit || 'Imagen').slice(0, 44)} · Foto #${idx + 1}`;
+            }
+            return m.name;
+          };
+
+          // Limpieza automática de duplicados (incluye mismo artículo en distintos idiomas)
+          const byItemId = new Map();
           const seenNoteKeys = new Set();
           const dedupedNotes = [];
-          for (const n of parsed.chosenNotes || []) {
-            const cleanQ = cleanPromoText(n.quote || '');
-            const key = `${(n.itemId || n.title || '').toLowerCase()}::${cleanQ.slice(0, 90).toLowerCase()}`;
+          for (const rawN of parsed.chosenNotes || []) {
+            const cleanQ = cleanPromoText(rawN.quote || '');
+            const cleanN = {
+              ...rawN,
+              quote: cleanQ || rawN.title || '',
+              usedInBlockIds: Array.isArray(rawN.usedInBlockIds) ? rawN.usedInBlockIds : [],
+              images: Array.isArray(rawN.images) ? rawN.images.map((im, i) => ({ ...im, name: cleanMediaItemName(im, rawN.title, i) })) : []
+            };
+            if (cleanN.itemId && byItemId.has(cleanN.itemId)) {
+              const prev = byItemId.get(cleanN.itemId);
+              const preferNew = (!prev.quoteEs && cleanN.quoteEs) || (prev.baseLangMode === 'orig' && cleanN.baseLangMode !== 'orig');
+              const winner = preferNew ? { ...prev, ...cleanN } : { ...cleanN, ...prev };
+              winner.usedInBlockIds = Array.from(new Set([...(prev.usedInBlockIds || []), ...(cleanN.usedInBlockIds || [])]));
+              winner.titleOriginal = prev.titleOriginal || cleanN.titleOriginal || prev.title;
+              winner.quoteOriginal = prev.quoteOriginal || cleanN.quoteOriginal || cleanQ;
+              const idxPrev = dedupedNotes.indexOf(prev);
+              if (idxPrev >= 0) {
+                dedupedNotes[idxPrev] = winner;
+                byItemId.set(cleanN.itemId, winner);
+              }
+              continue;
+            }
+            const key = `${(cleanN.itemId || cleanN.title || '').toLowerCase()}::${cleanQ.slice(0, 90).toLowerCase()}`;
             if (seenNoteKeys.has(key)) continue;
             seenNoteKeys.add(key);
-            dedupedNotes.push({
-              ...n,
-              quote: cleanQ || n.title || '',
-              usedInBlockIds: Array.isArray(n.usedInBlockIds) ? n.usedInBlockIds : [],
-              images: Array.isArray(n.images) ? n.images : []
-            });
+            if (cleanN.itemId) byItemId.set(cleanN.itemId, cleanN);
+            dedupedNotes.push(cleanN);
           }
           parsed.chosenNotes = dedupedNotes;
+
+          parsed.chosenMedia = (parsed.chosenMedia || []).map((m, i) => ({
+            ...m,
+            name: cleanMediaItemName(m, m.credit, i)
+          }));
 
           for (const p of parsed.programs) {
             for (const b of p.bloques || []) {
               if (b.guion && /Do stories and artists like this matter|appeared first on Colossal/i.test(b.guion)) {
                 b.guion = cleanPromoText(b.guion);
+              }
+              if (Array.isArray(b.medios)) {
+                b.medios = b.medios.map((m, i) => ({ ...m, name: cleanMediaItemName(m, b.titulo, i) }));
               }
             }
           }
@@ -348,6 +462,7 @@
       mesaGuideDismissed: false,
       preferredReadMode: 'orig',
       preferredMesaLang: 'es',
+      itemNotes: {},
       customRadarItems: [],
       chosenNotes: [], // { id, itemId, title, sourceName, quote, url, lenses, thumbUrl, images, fullHtml, usedInBlockIds, createdAt }
       chosenMedia: [], // { id, url, vaultId, kind, name, rights, noDerivatives, credit, sourceUrl, permissionRef }
@@ -707,22 +822,30 @@
     const normImgKey = (u) => String(u || '').split('?')[0].replace(/-\d{2,4}x\d{2,4}(?=\.(?:jpe?g|png|webp|gif)$)/i, '').toLowerCase();
     const isWpSized = (u) => /-\d{2,4}x\d{2,4}(?=\.(?:jpe?g|png|webp|gif)(?:\?|$))/i.test(u || '');
 
+    const GENERIC_CAP = /^(imagen en alta resolución de la fuente|imagen extraída de la fuente original|imagen principal del artículo|lámina de |imagen de )/i;
+    let uniquePhotoIdx = 0;
+
     for (const im of it.images || []) {
       const ov = getRightsForMedia(im.url, im.rights || it.defaultRights || 'read_only');
+      const rawCap = (im.caption || '').trim();
+      const k = normImgKey(im.url);
+      const isExisting = seenImgMap.has(k);
+      const niceName = (!rawCap || GENERIC_CAP.test(rawCap))
+        ? `${(it.title || 'Imagen').slice(0, 44)} · Foto #${isExisting ? seenImgMap.get(k) + 1 : ++uniquePhotoIdx}`
+        : rawCap;
       const rec = {
         id: it.vaultRecord?.id || ('med-' + btoa(unescape(encodeURIComponent(im.url))).slice(0, 14).replace(/[^a-zA-Z0-9]/g, '')),
         kind: 'image',
         url: im.url,
         vaultId: im.vaultId || '',
-        name: im.caption || it.title,
+        name: niceName,
         rights: ov.rights,
         noDerivatives: ov.noDerivatives || !!im.noDerivatives,
         credit: ov.credit || im.credit || it.feedName,
         sourceUrl: it.link || '',
         permissionRef: it.vaultRecord?.permissionRef || ''
       };
-      const k = normImgKey(im.url);
-      if (seenImgMap.has(k)) {
+      if (isExisting) {
         const prevIdx = seenImgMap.get(k);
         if (isWpSized(list[prevIdx].url) && !isWpSized(im.url)) {
           list[prevIdx] = rec;
@@ -910,9 +1033,26 @@
       ? `<div class="bi-orig" style="margin-bottom:10px;">${esc(item.title)}</div>`
       : '';
     const proseHtml = buildArticleProseHtml(item, activeView);
+    const savedUserIdea = (state.itemNotes || {})[item.id] || '';
+    const searchKw = (item.title || '').replace(/[^a-zA-Z0-9áéíóúÁÉÍÓÚñÑ\s]/g, ' ').split(/\s+/).filter(w => w.length > 3).slice(0, 4).join(' ');
+    const preproBoxHtml = `
+      <div class="prepro-idea-box">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+          <span class="label-xs" style="margin:0;color:var(--sand);">📝 Mi idea / dictado sobre esta nota (viaja con la nota a la Mesa)</span>
+          <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
+            <button type="button" id="btnDictatePrepro" class="btn btn-sm">🎙️ Dictar</button>
+            <button type="button" id="btnSearchInRadar" data-search-kw="${esc(searchKw)}" class="btn btn-sm" title="Buscar notas relacionadas dentro de tu Radar">🔍 En mi Radar</button>
+            <a href="https://es.wikipedia.org/w/index.php?search=${encodeURIComponent(searchKw)}" target="_blank" rel="noopener noreferrer" class="btn btn-sm">Wikipedia ↗</a>
+            <a href="https://www.google.com/search?q=${encodeURIComponent(searchKw)}" target="_blank" rel="noopener noreferrer" class="btn btn-sm">Google ↗</a>
+          </div>
+        </div>
+        <textarea id="preproIdeaInput" class="field" rows="2" placeholder="Escribí o dictá qué te disparó esta nota, con qué la cruzás o qué querés decir al aire...">${esc(savedUserIdea)}</textarea>
+      </div>
+    `;
 
     body.innerHTML = `
       ${stripHtml}
+      ${preproBoxHtml}
       <article class="article-paper ${paperDarkTheme ? 'theme-dark' : ''}" id="articleProseRoot" translate="yes">
         ${langBarHtml}
         <h2>${esc(displayTitle)}</h2>
@@ -1101,6 +1241,7 @@
     const mode = langChoice || state.preferredMesaLang || 'es';
     const rawQuote = cleanPromoText(quoteOverride || item.summary || item.title);
     const detLang = item.origin === 'vault' ? 'es' : detectLang(`${item.title || ''} ${rawQuote}`);
+    const userIdea = ((state.itemNotes || {})[item.id] || '').trim();
 
     let titleFinal = item.title;
     let quoteFinal = rawQuote || item.title;
@@ -1124,6 +1265,11 @@
       }
     }
 
+    if (userIdea) {
+      quoteFinal = `💡 Mi idea: ${userIdea}\n\n${quoteFinal}`;
+      if (quoteEs) quoteEs = `💡 Mi idea: ${userIdea}\n\n${quoteEs}`;
+    }
+
     const normKey = `${(item.id || item.title || '').toLowerCase()}::${quoteFinal.slice(0, 90).toLowerCase()}`;
     const already = (state.chosenNotes || []).some(n => {
       const nk = `${(n.itemId || n.title || '').toLowerCase()}::${cleanPromoText(n.quote || '').slice(0, 90).toLowerCase()}`;
@@ -1144,6 +1290,7 @@
       itemId: item.id,
       lang: detLang,
       baseLangMode: mode,
+      userIdea,
       title: titleFinal,
       titleOriginal: item.title,
       titleEs: titleEs || '',
@@ -1342,7 +1489,8 @@
       : (rich.title || 'Bloque nuevo');
     const newId = 'blk-' + Date.now().toString(36);
     const firstMedia = (rich.images || [])[0];
-    const insertIdx = Math.max(1, prog.bloques.length - 1);
+    const selIdx = prog.bloques.findIndex(b => b.id === selectedBlockId);
+    const insertIdx = selIdx >= 0 ? selIdx + 1 : Math.max(1, prog.bloques.length - 1);
     const newBlk = {
       id: newId,
       tipo: 'lente_cultura',
@@ -1363,6 +1511,9 @@
     selectedBlockId = newId;
     saveState('✓ Bloque nuevo creado en la escaleta');
     renderMesa();
+    requestAnimationFrame(() => {
+      document.querySelector('.block-card.selected')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    });
   }
 
   function renderMesa() {
@@ -1569,27 +1720,31 @@
 
       const mediasHtml = (b.medios || []).length ? (b.medios || []).map((m, mi) => {
         const rm = RIGHTS_META[m.rights] || RIGHTS_META.read_only;
-        return `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 8px;border:1px solid var(--border);border-radius:6px;background:var(--bg);">
-          <div style="display:flex;align-items:center;gap:8px;min-width:0;flex:1;">
-            ${m.kind === 'video'
-              ? `<video src="${esc(m.url)}" style="width:38px;height:38px;border-radius:4px;object-fit:cover;flex-shrink:0;" muted></video>`
-              : `<img src="${esc(m.url)}" alt="" style="width:38px;height:38px;border-radius:4px;object-fit:cover;flex-shrink:0;">`}
-            <div style="min-width:0;flex:1;">
-              <div style="font-size:0.72rem;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(m.name)}</div>
-              <span class="r-badge ${rm.cls}">${rm.short}</span>
+        return `<div style="display:flex;flex-direction:column;gap:4px;padding:7px 8px;border:1px solid var(--border);border-radius:6px;background:var(--bg);">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+            <div style="display:flex;align-items:center;gap:8px;min-width:0;flex:1;">
+              ${m.kind === 'video'
+                ? `<video src="${esc(m.url)}" style="width:46px;height:46px;border-radius:4px;object-fit:cover;flex-shrink:0;" muted></video>`
+                : `<img src="${esc(m.url)}" alt="" style="width:46px;height:46px;border-radius:4px;object-fit:cover;flex-shrink:0;">`}
+              <div style="min-width:0;flex:1;">
+                <div style="font-size:0.72rem;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(m.name)}</div>
+                <span class="r-badge ${rm.cls}">${rm.short}</span>
+              </div>
+            </div>
+            <div style="display:flex;align-items:center;gap:5px;flex-shrink:0;flex-wrap:wrap;">
+              <button type="button" class="btn btn-sm btn-coral" data-show-bmedia="${esc(b.id)}:${mi}" title="Proyectar esta imagen ahora en el monitor 16:9">📺 Ver</button>
+              <label style="font-size:0.65rem;display:flex;align-items:center;gap:3px;cursor:pointer;" title="Protegido sin filtros ni recortes">
+                <input type="checkbox" data-media-nd="${esc(b.id)}:${mi}" ${m.noDerivatives ? 'checked' : ''}> Sin recorte
+              </label>
+              <select class="tb-select" data-media-target="${esc(b.id)}:${mi}" style="padding:2px 5px;font-size:0.66rem;">
+                <option value="right" ${m.target === 'right' ? 'selected' : ''}>Ala derecha</option>
+                <option value="center" ${m.target === 'center' ? 'selected' : ''}>Centro 9:16</option>
+                <option value="cine-16x9" ${m.target === 'cine-16x9' ? 'selected' : ''}>Pantalla completa</option>
+              </select>
+              <button type="button" class="btn btn-sm btn-ghost" data-remove-bmedia="${esc(b.id)}:${mi}">✕</button>
             </div>
           </div>
-          <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
-            <label style="font-size:0.65rem;display:flex;align-items:center;gap:3px;cursor:pointer;" title="Protegido sin filtros ni recortes">
-              <input type="checkbox" data-media-nd="${esc(b.id)}:${mi}" ${m.noDerivatives ? 'checked' : ''}> Sin recorte
-            </label>
-            <select class="tb-select" data-media-target="${esc(b.id)}:${mi}" style="padding:2px 5px;font-size:0.66rem;">
-              <option value="right" ${m.target === 'right' ? 'selected' : ''}>Ala derecha</option>
-              <option value="center" ${m.target === 'center' ? 'selected' : ''}>Centro 9:16</option>
-              <option value="cine-16x9" ${m.target === 'cine-16x9' ? 'selected' : ''}>Pantalla completa</option>
-            </select>
-            <button type="button" class="btn btn-sm btn-ghost" data-remove-bmedia="${esc(b.id)}:${mi}">✕</button>
-          </div>
+          <input type="text" class="field media-cue-input" data-media-cue="${esc(b.id)}:${mi}" value="${esc(m.cue || '')}" placeholder="💬 Qué digo cuando muestro esta foto al aire...">
         </div>`;
       }).join('') : '<div class="muted-note">Arrastrá fotos o videos desde la izquierda o sumalos con «+ Bloque» para proyectarlos al aire.</div>';
 
@@ -1616,6 +1771,7 @@
             <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
               <span class="label-xs" style="margin:0;">1. Guion o punteo hablado (140 PPM ≈ ${Editorial.formatMMSS(speechSec)})</span>
               <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                <button type="button" class="btn btn-sm" data-dictate-block="${esc(b.id)}" title="Dictar con el micrófono al guion">🎙️ Dictar</button>
                 ${detectLang(b.guion || '') !== 'es' ? `<button type="button" class="btn btn-sm btn-sand" data-translate-block="${esc(b.id)}">🌐 Traducir borrador a Español (guardando original)</button>` : ''}
                 <span style="font-size:0.65rem;font-weight:700;color:${lint.ok ? 'var(--sage)' : 'var(--coral)'};">${lint.ok ? '● Estilo limpio' : '⚠ ' + esc(lint.warnings[0])}</span>
               </div>
@@ -1726,6 +1882,74 @@
       `;
       requestAnimationFrame(() => scaleIframeInside(document.getElementById('inspPreviewWrap')));
       pushToObsFromBlock(selB);
+    } else if (inspTab === 'note') {
+      if (!inspOpenNoteCtx?.note) {
+        el.innerHTML = '<div class="muted-note" style="padding:14px;">Tocá <strong>👁️ Ver</strong> en cualquier tarjeta de la izquierda (<em>En Mesa</em> o <em>Archivo</em>) para leer la nota completa acá al costado mientras escribís o dictás tu guion en el centro.</div>';
+        return;
+      }
+      const rich = resolveRichNote(inspOpenNoteCtx.note);
+      inspOpenNoteCtx.note = rich;
+      const selIdx = prog.bloques.findIndex(b => b.id === selectedBlockId);
+      const selNum = String((selIdx >= 0 ? selIdx : 0) + 1).padStart(2, '0');
+      const detLang = rich.lang || detectLang(`${rich.titleOriginal || rich.title || ''} ${rich.quoteOriginal || rich.quote || ''}`);
+      const activeView = detLang === 'es' ? 'orig' : noteModalLangView;
+
+      if (detLang !== 'es' && activeView !== 'orig' && !rich._trReady && !rich._trFailed && translatingItemId !== (rich.id || rich.title)) {
+        translateArticleInPlace(rich, activeView, true);
+      }
+
+      const paras = (rich._trBlocks && rich._trBlocks.length)
+        ? rich._trBlocks
+        : extractParagraphsFromHtml(rich.fullHtml || '', rich.quoteOriginal || rich.quote || '');
+      const textParas = paras.filter(p => p.kind === 'p');
+      const displayTitle = (activeView !== 'orig' && (rich._trTitleEs || rich.titleEs))
+        ? (rich._trTitleEs || rich.titleEs)
+        : (activeView === 'orig' ? (rich.titleOriginal || rich.title) : rich.title);
+      const langBar = buildLangPillsHtml(activeView, detLang, 'data-insp-lang-view');
+
+      el.innerHTML = `
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
+          <button type="button" class="btn btn-sm btn-coral" id="btnInspBackToPreview">📺 Volver a Previa 16:9</button>
+          ${rich.url ? `<a href="${esc(rich.url)}" target="_blank" rel="noopener noreferrer" class="btn btn-sm">Abrir fuente ↗</a>` : ''}
+        </div>
+        ${langBar ? `<div class="lang-pill-group">${langBar}</div>` : ''}
+        ${translatingItemId === (rich.id || rich.title) ? '<div class="muted-note" style="color:var(--coral);font-weight:800;">Traduciendo nota al español...</div>' : ''}
+        <div>
+          <span class="label-xs">${esc(rich.sourceName || 'Nota guardada')}</span>
+          <h3 style="font-size:0.9rem;font-weight:800;line-height:1.25;color:var(--cream);">${esc(displayTitle)}</h3>
+        </div>
+        ${rich.userIdea ? `<div style="border:1px solid var(--sand);border-radius:7px;padding:8px;background:rgba(234,215,183,0.08);display:flex;flex-direction:column;gap:5px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+            <span class="label-xs" style="margin:0;color:var(--sand);">💡 Tu idea de Pre-Pro</span>
+            <button type="button" class="btn btn-sm btn-sage" data-insp-add-idea="1">+ Al guion #${selNum}</button>
+          </div>
+          <div style="font-size:0.74rem;line-height:1.4;">${esc(rich.userIdea)}</div>
+        </div>` : ''}
+        ${(rich.images || []).length ? `<div>
+          <span class="label-xs">Fotos de esta nota (tocá para sumar al Bloque #${selNum})</span>
+          <div style="display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;">
+            ${(rich.images || []).slice(0, 6).map((im, mi) => `
+              <div style="width:92px;flex-shrink:0;border:1px solid var(--border);border-radius:6px;padding:4px;background:var(--surface);display:flex;flex-direction:column;gap:4px;">
+                <img src="${esc(im.url)}" alt="" style="width:100%;height:54px;object-fit:cover;border-radius:4px;">
+                <button type="button" class="btn btn-sm btn-sage" style="font-size:0.6rem;padding:2px 4px;" data-insp-add-photo="${mi}">+ Bloque #${selNum}</button>
+              </div>
+            `).join('')}
+          </div>
+        </div>` : ''}
+        <div style="display:flex;flex-direction:column;gap:6px;" translate="yes">
+          <span class="label-xs">Artículo completo — sumá párrafos sueltos al Bloque #${selNum}</span>
+          ${textParas.map((p, pi) => {
+            const esTxt = p.esText || p.text;
+            const showHtml = activeView === 'bi'
+              ? `<div class="bi-es">${esc(esTxt)}</div><div class="bi-orig">${esc(p.text)}</div>`
+              : esc(activeView === 'es' ? esTxt : p.text);
+            return `<div class="insp-note-para">
+              <div style="flex:1;min-width:0;">${showHtml}</div>
+              <button type="button" class="btn btn-sm btn-sage" style="flex-shrink:0;" data-insp-add-para="${pi}" title="Pasar este párrafo al guion del Bloque #${selNum}">+ Guion</button>
+            </div>`;
+          }).join('')}
+        </div>
+      `;
     } else if (inspTab === 'guests') {
       el.innerHTML = `
         <span class="label-xs">Invitaciones «Nota al Margen» (80/20 con consentimiento legal integrado)</span>
@@ -1864,6 +2088,7 @@
               <span style="font-size:0.66rem;color:var(--muted);">${m.noDerivatives ? 'Sin recorte' : ''}</span>
             </div>
             <div style="font-size:0.7rem;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(m.name)}</div>
+            ${m.cue ? `<div style="font-size:0.68rem;color:var(--sand);line-height:1.3;">💬 ${esc(m.cue)}</div>` : ''}
             <div style="display:flex;gap:4px;">
               <button type="button" class="btn btn-sm btn-coral" style="flex:1;" data-air-media="${mi}:right" ${!rm.canAir ? 'disabled' : ''}>Ala Der.</button>
               <button type="button" class="btn btn-sm" data-air-media="${mi}:center" ${!rm.canAir ? 'disabled' : ''}>9:16</button>
@@ -1918,19 +2143,53 @@
   // ==========================================================
   // SINCRONIZACIÓN A OBS-SALIDA V2
   // ==========================================================
+  function previewMediaItem(m, blk) {
+    if (!m) return;
+    if (!RIGHTS_META[m.rights]?.canAir) {
+      toast('🔴 Esta foto es solo lectura (prensa): marcá cita o usá archivo propio/permiso para proyectarla');
+      return;
+    }
+    if (m.target === 'center') {
+      currentCenterMedia = m;
+      activeCamMode = 'loop';
+    } else if (m.target === 'cine-16x9') {
+      currentCenterMedia = m;
+      activeCamMode = 'cine-16x9';
+    } else {
+      currentRightMedia = m;
+      activeCamMode = 'loop';
+    }
+    if (inspTab !== 'preview') {
+      inspTab = 'preview';
+      renderInspector();
+    }
+    const prog = getActiveProgram();
+    pushToObs({
+      headline: blk?.titulo || m.name,
+      kicker: `${(prog.palabraRectora || 'WHIMSY').toUpperCase()} · BLOQUE`,
+      fact: (m.cue || '').trim() || m.name,
+      heroNumber: blk?.cifraMonumental || '—'
+    });
+    const zoneLabel = m.target === 'center' ? 'Centro 9:16' : (m.target === 'cine-16x9' ? 'Pantalla completa' : 'Ala derecha');
+    toast(`📺 En monitor (${zoneLabel})`);
+  }
+
   function pushToObsFromBlock(blk) {
     const prog = getActiveProgram();
     const b = blk || prog.bloques[cabinBlockIdx] || prog.bloques[0];
     if (!b) return;
-    if (b.medios?.[0] && RIGHTS_META[b.medios[0].rights]?.canAir) {
-      const m = b.medios[0];
-      if (m.target === 'center') currentCenterMedia = m;
-      else currentRightMedia = m;
-    }
+    const airMedias = (b.medios || []).filter(m => RIGHTS_META[m.rights]?.canAir);
+    const centerMed = [...airMedias].reverse().find(m => m.target === 'center' || m.target === 'cine-16x9') || null;
+    const rightMed = [...airMedias].reverse().find(m => !m.target || m.target === 'right') || null;
+    currentCenterMedia = centerMed;
+    if (rightMed) currentRightMedia = rightMed;
+    activeCamMode = centerMed?.target === 'cine-16x9' ? 'cine-16x9' : 'loop';
+
+    const activeMed = centerMed || rightMed || airMedias[0];
     pushToObs({
       headline: b.titulo,
       kicker: `${(prog.palabraRectora || 'WHIMSY').toUpperCase()} · BLOQUE`,
-      fact: (b.guion || '').split('\n')[0].slice(0, 120),
+      fact: (activeMed?.cue || '').trim() || (b.guion || '').split('\n')[0].slice(0, 120),
       heroNumber: b.cifraMonumental || '—'
     });
   }
@@ -2138,6 +2397,66 @@
       state.activeProgramId = base.episodioId;
       selectedBlockId = base.bloques[0]?.id;
       saveState('✓ Nuevo programa creado');
+      renderAll();
+      switchMode('mesa');
+    });
+
+    document.getElementById('btnNewBlankEpisode').addEventListener('click', () => {
+      const raw = prompt('Palabra rectora o tema de tu episodio en blanco:', 'ABUNDANCIA');
+      if (raw === null) return;
+      const word = (raw.trim() || 'NUEVO').toUpperCase().slice(0, 24);
+      const mkId = (suf) => `blk-${Date.now().toString(36)}-${suf}`;
+      const newProg = {
+        episodioId: 'whimsy-' + Date.now().toString(36),
+        nombrePrograma: `Episodio · ${word}`,
+        palabraRectora: word,
+        tituloYoutube: `${word}: mesa polifónica | Whimsy POV`,
+        modoComercial: false,
+        mecenasNombre: '',
+        episodeTrackIds: [...(getActiveProgram().episodeTrackIds || ['A-7', 'A-2', 'B-4', 'B-9', 'A-0', 'A-4'])],
+        bloques: [
+          {
+            id: mkId('1'),
+            tipo: 'apertura',
+            titulo: `Apertura · ${word}`,
+            duracionSeg: 60,
+            cifraMonumental: word,
+            genderRef: null,
+            pistaId: 'A-7',
+            disenoSonoro: Editorial.DEFAULT_SOUND_DESIGN_BY_TYPE?.apertura || 'Voz en seco → Barrida F1',
+            guion: '',
+            medios: []
+          },
+          {
+            id: mkId('2'),
+            tipo: 'lente_cultura',
+            titulo: 'Bloque central · Tema 1',
+            duracionSeg: 240,
+            cifraMonumental: word,
+            genderRef: null,
+            pistaId: 'A-2',
+            disenoSonoro: Editorial.DEFAULT_SOUND_DESIGN_BY_TYPE?.lente_cultura || 'Barrida → cama suave -22 dB',
+            guion: '',
+            medios: []
+          },
+          {
+            id: mkId('3'),
+            tipo: 'cierre',
+            titulo: 'Cierre + Pregunta',
+            duracionSeg: 90,
+            cifraMonumental: word,
+            genderRef: null,
+            pistaId: 'B-9',
+            disenoSonoro: Editorial.DEFAULT_SOUND_DESIGN_BY_TYPE?.cierre || 'Silencio 1,5s → firma oficial',
+            guion: '',
+            medios: []
+          }
+        ]
+      };
+      state.programs.unshift(newProg);
+      state.activeProgramId = newProg.episodioId;
+      selectedBlockId = newProg.bloques[0].id;
+      saveState('✓ Episodio en blanco listo');
       renderAll();
       switchMode('mesa');
     });
@@ -2351,6 +2670,16 @@
       if (it) muteFeed(it.feedId, it.feedName);
     });
 
+    document.getElementById('readerBody').addEventListener('input', (e) => {
+      if (e.target.id === 'preproIdeaInput') {
+        const it = filteredItems.find(x => x.id === selectedItemId);
+        if (!it) return;
+        state.itemNotes = state.itemNotes || {};
+        state.itemNotes[it.id] = e.target.value;
+        saveState();
+      }
+    });
+
     document.getElementById('readerBody').addEventListener('click', (e) => {
       if (e.target.id === 'btnReaderPaperToggle') {
         paperDarkTheme = !paperDarkTheme;
@@ -2359,6 +2688,28 @@
       }
       const it = filteredItems.find(x => x.id === selectedItemId);
       if (!it) return;
+      if (e.target.id === 'btnDictatePrepro') {
+        toggleSpeechDictation((chunk) => {
+          const inp = document.getElementById('preproIdeaInput');
+          state.itemNotes = state.itemNotes || {};
+          const prev = (state.itemNotes[it.id] || '').trim();
+          const next = prev ? `${prev} ${chunk}` : chunk;
+          state.itemNotes[it.id] = next;
+          if (inp) inp.value = next;
+          saveState('✓ Dictado guardado en nota');
+        }, e.target);
+        return;
+      }
+      if (e.target.id === 'btnSearchInRadar') {
+        const kw = (e.target.dataset.searchKw || '').split(/\s+/).filter(Boolean)[0] || '';
+        searchQuery = kw;
+        railMode = { type: 'filter', value: 'all' };
+        const rs = document.getElementById('radarSearch');
+        if (rs) rs.value = kw;
+        renderAll();
+        toast(`🔍 Buscando «${kw}» en tu Radar`);
+        return;
+      }
       const langBtn = e.target.closest('[data-lang-view]');
       if (langBtn) {
         translateArticleInPlace(it, langBtn.dataset.langView, false);
@@ -2538,10 +2889,71 @@
         renderInspector();
         return;
       }
+      if (e.target.id === 'btnInspBackToPreview') {
+        inspTab = 'preview';
+        renderInspector();
+        return;
+      }
+      const inspLangBtn = e.target.closest('[data-insp-lang-view]');
+      if (inspLangBtn && inspOpenNoteCtx?.note) {
+        translateArticleInPlace(inspOpenNoteCtx.note, inspLangBtn.dataset.inspLangView, true);
+        return;
+      }
+      if (e.target.closest('[data-insp-add-idea]') && inspOpenNoteCtx?.note?.userIdea) {
+        const blk = prog.bloques.find(b => b.id === selectedBlockId) || prog.bloques[0];
+        if (blk) {
+          blk.guion = (blk.guion ? blk.guion + '\n\n' : '') + inspOpenNoteCtx.note.userIdea;
+          saveState(`✓ Idea sumada a «${blk.titulo.slice(0, 24)}»`);
+          renderBlocksList();
+          renderRhythmAndBadges();
+        }
+        return;
+      }
+      const inspPhotoBtn = e.target.closest('[data-insp-add-photo]');
+      if (inspPhotoBtn && inspOpenNoteCtx?.note) {
+        const blk = prog.bloques.find(b => b.id === selectedBlockId) || prog.bloques[0];
+        const im = (inspOpenNoteCtx.note.images || [])[Number(inspPhotoBtn.dataset.inspAddPhoto)];
+        if (blk && im) {
+          blk.medios = blk.medios || [];
+          if (!blk.medios.some(x => x.url === im.url)) blk.medios.push({ ...im, target: 'right' });
+          saveState(`✓ Foto sumada a «${blk.titulo.slice(0, 24)}»`);
+          renderBlocksList();
+        }
+        return;
+      }
+      const inspParaBtn = e.target.closest('[data-insp-add-para]');
+      if (inspParaBtn && inspOpenNoteCtx?.note) {
+        const rich = inspOpenNoteCtx.note;
+        const paras = ((rich._trBlocks && rich._trBlocks.length)
+          ? rich._trBlocks
+          : extractParagraphsFromHtml(rich.fullHtml || '', rich.quoteOriginal || rich.quote || '')).filter(p => p.kind === 'p');
+        const pObj = paras[Number(inspParaBtn.dataset.inspAddPara)];
+        const blk = prog.bloques.find(b => b.id === selectedBlockId) || prog.bloques[0];
+        if (pObj && blk) {
+          const detLang = rich.lang || detectLang(pObj.text);
+          const useEs = (detLang !== 'es' && noteModalLangView !== 'orig' && pObj.esText) ? pObj.esText : pObj.text;
+          blk.guion = (blk.guion ? blk.guion + '\n\n' : '') + useEs;
+          if (detLang !== 'es' && pObj.text && pObj.text !== useEs) {
+            blk.guionOriginal = (blk.guionOriginal ? blk.guionOriginal + '\n\n' : '') + pObj.text;
+            blk.guionOriginalLang = detLang;
+          }
+          saveState(`✓ Párrafo sumado a «${blk.titulo.slice(0, 24)}»`);
+          renderBlocksList();
+          renderRhythmAndBadges();
+        }
+        return;
+      }
       const viewN = e.target.closest('[data-view-note]');
       if (viewN) {
         const idx = Number(viewN.dataset.viewNote);
-        openNoteModal(state.chosenNotes[idx], 'notes', idx);
+        const rich = resolveRichNote(state.chosenNotes[idx]);
+        if (rich) {
+          const detLang = rich.lang || detectLang(`${rich.titleOriginal || rich.title || ''} ${rich.quoteOriginal || rich.quote || ''}`);
+          noteModalLangView = detLang === 'es' ? 'orig' : (rich.baseLangMode || state.preferredReadMode || 'es');
+          inspOpenNoteCtx = { note: rich, sourceType: 'notes', idx };
+          inspTab = 'note';
+          renderInspector();
+        }
         return;
       }
       const injN = e.target.closest('[data-inject-note]');
@@ -2572,7 +2984,14 @@
       const viewA = e.target.closest('[data-view-arch]');
       if (viewA) {
         const idx = Number(viewA.dataset.viewArch);
-        openNoteModal(state.archivedNotes[idx], 'archive', idx);
+        const rich = resolveRichNote(state.archivedNotes[idx]);
+        if (rich) {
+          const detLang = rich.lang || detectLang(`${rich.titleOriginal || rich.title || ''} ${rich.quoteOriginal || rich.quote || ''}`);
+          noteModalLangView = detLang === 'es' ? 'orig' : (rich.baseLangMode || state.preferredReadMode || 'es');
+          inspOpenNoteCtx = { note: rich, sourceType: 'archive', idx };
+          inspTab = 'note';
+          renderInspector();
+        }
         return;
       }
       const restA = e.target.closest('[data-restore-arch]');
@@ -2597,7 +3016,14 @@
       const viewG = e.target.closest('[data-view-gat]');
       if (viewG) {
         const idx = Number(viewG.dataset.viewGat);
-        openNoteModal(state.gateras[idx], 'gateras', idx);
+        const rich = resolveRichNote(state.gateras[idx]);
+        if (rich) {
+          const detLang = rich.lang || detectLang(`${rich.titleOriginal || rich.title || ''} ${rich.quoteOriginal || rich.quote || ''}`);
+          noteModalLangView = detLang === 'es' ? 'orig' : (rich.baseLangMode || state.preferredReadMode || 'es');
+          inspOpenNoteCtx = { note: rich, sourceType: 'gateras', idx };
+          inspTab = 'note';
+          renderInspector();
+        }
         return;
       }
       const restG = e.target.closest('[data-restore-gat]');
@@ -2627,8 +3053,35 @@
       if (prevBlkBtn) {
         selectedBlockId = prevBlkBtn.dataset.previewBlock;
         const blk = prog.bloques.find(b => b.id === selectedBlockId);
+        if (inspTab !== 'preview') {
+          inspTab = 'preview';
+          renderInspector();
+        }
         pushToObsFromBlock(blk);
         toast('📺 Bloque proyectado en previa');
+        return;
+      }
+      const dictBlkBtn = e.target.closest('[data-dictate-block]');
+      if (dictBlkBtn) {
+        const bid = dictBlkBtn.dataset.dictateBlock;
+        toggleSpeechDictation((chunk) => {
+          const blk = prog.bloques.find(b => b.id === bid);
+          if (!blk) return;
+          const prev = (blk.guion || '').trim();
+          blk.guion = prev ? `${prev} ${chunk}` : chunk;
+          const ta = document.querySelector(`textarea[data-b-field="guion"][data-bid="${bid}"]`);
+          if (ta) ta.value = blk.guion;
+          saveState('✓ Dictado agregado al guion');
+          renderRhythmAndBadges();
+        }, dictBlkBtn);
+        return;
+      }
+      const showMedBtn = e.target.closest('[data-show-bmedia]');
+      if (showMedBtn) {
+        const [bid, mi] = showMedBtn.dataset.showBmedia.split(':');
+        const blk = prog.bloques.find(b => b.id === bid);
+        const m = blk?.medios?.[Number(mi)];
+        if (m) previewMediaItem(m, blk);
         return;
       }
       const trBlkBtn = e.target.closest('[data-translate-block]');
@@ -2692,6 +3145,7 @@
       const seg = e.target.closest('[data-select-block]');
       if (seg) {
         selectedBlockId = seg.dataset.selectBlock;
+        renderBankAndGateras();
         renderBlocksList();
         renderInspector();
         return;
@@ -2706,6 +3160,7 @@
           const [item] = prog.bloques.splice(i, 1);
           prog.bloques.splice(target, 0, item);
           saveState();
+          renderBankAndGateras();
           renderBlocksList();
           renderRhythmAndBadges();
         }
@@ -2717,6 +3172,7 @@
         prog.bloques = prog.bloques.filter(b => b.id !== delB.dataset.delBlock);
         selectedBlockId = prog.bloques[0].id;
         saveState();
+        renderBankAndGateras();
         renderBlocksList();
         renderRhythmAndBadges();
         return;
@@ -2724,6 +3180,7 @@
       const toggleB = e.target.closest('[data-toggle-block]');
       if (toggleB && !e.target.closest('button')) {
         selectedBlockId = toggleB.dataset.toggleBlock;
+        renderBankAndGateras();
         renderBlocksList();
         renderInspector();
         return;
@@ -2860,6 +3317,15 @@
         blk.notaAlMargen = blk.notaAlMargen || {};
         blk.notaAlMargen[gf] = e.target.value;
         saveState();
+        return;
+      }
+      if (e.target.dataset.mediaCue) {
+        const [bid, mi] = e.target.dataset.mediaCue.split(':');
+        const blk = prog.bloques.find(b => b.id === bid);
+        if (blk?.medios?.[Number(mi)]) {
+          blk.medios[Number(mi)].cue = e.target.value;
+          saveState();
+        }
       }
     });
 
@@ -2927,6 +3393,7 @@
         if (blk?.medios?.[Number(mi)]) {
           blk.medios[Number(mi)].target = e.target.value;
           saveState();
+          previewMediaItem(blk.medios[Number(mi)], blk);
         }
       }
     });
@@ -3107,7 +3574,9 @@
         }
         activeBumper = false;
         renderCabina();
-        pushToObs({ headline: m.name, fact: m.credit || blk.titulo });
+        const cueLine = (m.cue || '').trim();
+        pushToObs({ headline: m.name, fact: cueLine || m.credit || blk.titulo });
+        if (cueLine) toast(`📺 Al aire · 💬 ${cueLine}`);
         return;
       }
       const gatBtn = e.target.closest('[data-launch-gatera]');

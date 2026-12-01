@@ -943,12 +943,20 @@ async function main() {
     item.lenses = detectLenses(item);
     item.hiloRojo = findHiloRojo(item, minutas, ytVideos);
     item.defaultRights = item.defaultRights || (item.feedId === 'minutaw' ? 'own_cc0' : 'read_only');
-    item.images = item.images.map(im => ({
-      ...im,
-      rights: (im.isFallback || /CC0 Wikimedia/i.test(im.caption || '') || item.defaultRights === 'own_cc0')
-        ? 'own_cc0'
-        : (item.defaultRights === 'check_cc0' ? 'permission' : 'read_only')
-    }));
+    const GENERIC_RSS_CAP = /^(imagen en alta resolución de la fuente|imagen extraída de la fuente original|imagen principal del artículo|lámina de |imagen de )/i;
+    item.images = item.images.map((im, imIdx) => {
+      const cap = (im.caption || '').trim();
+      const niceCaption = (!cap || GENERIC_RSS_CAP.test(cap))
+        ? `${(item.title || 'Imagen').slice(0, 44)} · Foto #${imIdx + 1}`
+        : cap;
+      return {
+        ...im,
+        caption: niceCaption,
+        rights: (im.isFallback || /CC0 Wikimedia/i.test(cap) || item.defaultRights === 'own_cc0')
+          ? 'own_cc0'
+          : (item.defaultRights === 'check_cc0' ? 'permission' : 'read_only')
+      };
+    });
     item.broadcastPreset = {
       mode: item.videos.length > 0 ? 'video_sound' : 'images',
       zone: 'right',
