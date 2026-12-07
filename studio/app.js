@@ -30,6 +30,60 @@
     read_only: { cls: 'r-read_only', label: '🔴 Solo lectura (prensa)', short: '🔴 Solo lectura', canAir: false }
   };
 
+  const SOURCE_ROLE_META = {
+    investigacion: { short: '🧪 Investigación', label: '🧪 Investigación primaria', guide: 'Dato verificable para tu cuerpo principal' },
+    caso_visual: { short: '🎨 Caso visual', label: '🎨 Caso visual / Artista', guide: 'Saltar a la artista para epígrafes, video y permiso' },
+    archivo: { short: '🏛️ Archivo / Objeto', label: '🏛️ Archivo / Objeto histórico', guide: 'Antecedente histórico y láminas de colección' },
+    ensayo_colega: { short: '🧭 Mapa de fuentes', label: '🧭 Mapa de fuentes (Colega)', guide: 'Desarmar hacia 1 fuente primaria o citar en Vitrina' },
+    archivo_propio: { short: '✍️ Archivo propio', label: '✍️ Archivo propio Whimsy', guide: 'Material propio de La Minuta W / Mediateca' },
+    evidencia: { short: '🌍 Evidencia en marcha', label: '🌍 Evidencia en marcha', guide: 'Caso concreto y verificable en curso' }
+  };
+
+  function getHostFromUrl(u = '') {
+    try {
+      return new URL(u).hostname.replace(/^www\./, '').toLowerCase();
+    } catch {
+      return '';
+    }
+  }
+
+  function getItemSourceRole(it) {
+    if (!it) return SOURCE_ROLE_META.evidencia;
+    if (it.origin === 'vault' || it.feedId === 'minutaw') return SOURCE_ROLE_META.archivo_propio;
+    if (it.sourceRole && SOURCE_ROLE_META[it.sourceRole]) return SOURCE_ROLE_META[it.sourceRole];
+    const fid = (it.feedId || '').toLowerCase();
+    if (['quanta', 'nautilus', 'sobreciencia-uy', 'nexciencia-uba', 'smithsonian-smart'].includes(fid)) return SOURCE_ROLE_META.investigacion;
+    if (['colossal', 'hyperallergic', 'mubi', 'smithsonian-arts'].includes(fid)) return SOURCE_ROLE_META.caso_visual;
+    if (['pdr', 'vam', 'bhl', 'thetorah', 'marginalia-rev'].includes(fid)) return SOURCE_ROLE_META.archivo;
+    if (['marginalian', 'aeon', 'emergence', 'elpais-cultura', 'eternacadencia', 'openculture'].includes(fid)) return SOURCE_ROLE_META.ensayo_colega;
+    return SOURCE_ROLE_META.evidencia;
+  }
+
+  function getItemFactTime(it) {
+    if (!it) return { key: 'atemporal', label: '○ ATEMPORAL', cls: 'is-timeless' };
+    if (it.origin === 'vault') return { key: 'atemporal', label: '○ ARCHIVO PROPIO', cls: 'is-timeless' };
+    const ft = it.factTime;
+    if (ft && ft.label) {
+      const cls = ft.key === 'ahora' ? 'is-now' : (ft.key === 'archivo' ? 'is-archive' : 'is-timeless');
+      return { ...ft, cls };
+    }
+    const role = getItemSourceRole(it);
+    if (role === SOURCE_ROLE_META.archivo) return { key: 'archivo', label: '◐ ARCHIVO', cls: 'is-archive' };
+    if (role === SOURCE_ROLE_META.ensayo_colega || role === SOURCE_ROLE_META.archivo_propio) {
+      return { key: 'atemporal', label: '○ ATEMPORAL / ENSAYO', cls: 'is-timeless' };
+    }
+    const ageDays = Math.max(0, (Date.now() - new Date(it.publishedAt || Date.now()).getTime()) / 86400000);
+    if (ageDays <= 180) return { key: 'ahora', label: '● AHORA', cls: 'is-now' };
+    return { key: 'atemporal', label: '○ ATEMPORAL', cls: 'is-timeless' };
+  }
+
+  function isOpenArchiveImageHost(host = '', caption = '') {
+    if (/(?:^|\.)(?:nasa\.gov|wikimedia\.org|metmuseum\.org|wellcomecollection\.org|biodiversitylibrary\.org|loc\.gov|rijksmuseum\.nl|si\.edu|artic\.edu)$/i.test(host)) {
+      return true;
+    }
+    return /\b(?:public domain|cc0|nasa\/jpl|nasa image|nasa|wikimedia commons)\b/i.test(caption || '');
+  }
+
   let rssData = { generatedAt: '', suggestedWords: [], feeds: [], items: [] };
   let vaultMediaList = [];
   let filteredItems = [];
@@ -204,7 +258,7 @@
         const tag = el.tagName.toLowerCase();
         const txt = (el.textContent || '').replace(/\s+/g, ' ').trim();
         const hasImg = !!el.querySelector('img');
-        if (hasImg && txt.length < 25) {
+        if (hasImg && (tag === 'figure' || txt.length < 25)) {
           blocks.push({ kind: 'html', html: el.outerHTML });
         } else if (txt.length > 0) {
           blocks.push({ kind: 'p', tag: /^(h[1-4]|blockquote)$/.test(tag) ? tag : 'p', text: txt });
@@ -826,22 +880,31 @@
     let uniquePhotoIdx = 0;
 
     for (const im of it.images || []) {
-      const ov = getRightsForMedia(im.url, im.rights || it.defaultRights || 'read_only');
+      const originHost = im.originHost || getHostFromUrl(im.url) || 'archivo';
       const rawCap = (im.caption || '').trim();
+      const isGenericOrEmpty = !rawCap || GENERIC_CAP.test(rawCap) || /^sin epígrafe/i.test(rawCap);
+      const hasRealCaption = typeof im.hasRealCaption === 'boolean' ? im.hasRealCaption : !isGenericOrEmpty;
+      const inferredRights = isOpenArchiveImageHost(originHost, rawCap) ? 'own_cc0' : (im.rights || it.defaultRights || 'read_only');
+      const ov = getRightsForMedia(im.url, inferredRights);
       const k = normImgKey(im.url);
       const isExisting = seenImgMap.has(k);
-      const niceName = (!rawCap || GENERIC_CAP.test(rawCap))
-        ? `${(it.title || 'Imagen').slice(0, 44)} · Foto #${isExisting ? seenImgMap.get(k) + 1 : ++uniquePhotoIdx}`
-        : rawCap;
+      if (!isExisting) uniquePhotoIdx += 1;
+      const niceCaption = hasRealCaption ? rawCap : 'Sin epígrafe en la nota';
+      const niceName = hasRealCaption
+        ? rawCap
+        : `${(it.title || 'Imagen').slice(0, 44)} · Foto #${isExisting ? seenImgMap.get(k) + 1 : uniquePhotoIdx}`;
       const rec = {
         id: it.vaultRecord?.id || ('med-' + btoa(unescape(encodeURIComponent(im.url))).slice(0, 14).replace(/[^a-zA-Z0-9]/g, '')),
         kind: 'image',
         url: im.url,
         vaultId: im.vaultId || '',
         name: niceName,
+        caption: niceCaption,
+        hasRealCaption,
+        originHost,
         rights: ov.rights,
         noDerivatives: ov.noDerivatives || !!im.noDerivatives,
-        credit: ov.credit || im.credit || it.feedName,
+        credit: ov.credit || im.credit || (originHost !== 'archivo' ? originHost : it.feedName),
         sourceUrl: it.link || '',
         permissionRef: it.vaultRecord?.permissionRef || ''
       };
@@ -891,6 +954,8 @@
       const rm = RIGHTS_META[leadR] || RIGHTS_META.read_only;
       const dateStr = it.publishedAt ? new Date(it.publishedAt).toLocaleDateString('es-UY', { day: '2-digit', month: 'short' }) : '';
       const score = it.origin !== 'vault' ? getItemAlgoScore(it) : null;
+      const roleMeta = getItemSourceRole(it);
+      const factTime = getItemFactTime(it);
 
       return `<div class="feed-card ${isSel ? 'selected' : ''}" data-item-id="${esc(it.id)}">
         ${it.videos?.[0] && !it.images?.[0]
@@ -899,17 +964,21 @@
         <div class="feed-card-body">
           <div class="feed-meta">
             <span>${isUnread ? '● ' : ''}${esc(it.feedName)}</span>
-            <span class="tabular">${esc(dateStr)}</span>
+            <span class="tabular" title="Fecha de publicación en el sitio fuente">${esc(dateStr)}</span>
           </div>
           <div class="feed-title">${esc(it.title)}</div>
+          <div class="feed-role-line">
+            <span>${esc(roleMeta.short)}</span>
+            <span class="tabular">${esc(factTime.label)}</span>
+          </div>
           <div class="feed-foot">
-            <div style="display:flex;align-items:center;gap:4px;min-width:0;">
+            <div class="feed-foot-left">
               <span class="r-badge ${rm.cls}">${rm.short}</span>
               ${score !== null ? `<span class="feed-score-pill tabular" title="${esc((it.whimsyReasons || []).join(' · ') || 'Afinidad Whimsy')}">✨ ${score}</span>` : ''}
             </div>
-            <div style="display:flex;align-items:center;gap:4px;">
-              <span style="font-size:0.64rem;color:var(--muted);">${isSaved ? '★ ' : ''}${esc((it.lenses || [])[0] || '')}</span>
-              ${it.origin !== 'vault' ? `<button type="button" class="btn btn-sm btn-ghost" style="padding:1px 5px;font-size:0.62rem;" data-dismiss-item="${esc(it.id)}" title="Descartar nota">✕</button>` : ''}
+            <div class="feed-foot-right">
+              <span class="feed-lens-lbl" title="${esc((it.lenses || [])[0] || '')}">${isSaved ? '★ ' : ''}${esc((it.lenses || [])[0] || '')}</span>
+              ${it.origin !== 'vault' ? `<button type="button" class="btn btn-sm btn-ghost" style="padding:1px 5px;font-size:0.62rem;flex-shrink:0;" data-dismiss-item="${esc(it.id)}" title="Descartar nota">✕</button>` : ''}
             </div>
           </div>
         </div>
@@ -981,12 +1050,16 @@
         ${media.map((m, idx) => {
           const rm = RIGHTS_META[m.rights] || RIGHTS_META.read_only;
           const isPicked = chosenUrls.has(m.url);
-          return `<div class="media-tile ${isPicked ? 'picked' : ''}">
+          const capText = m.caption || m.name || 'Sin epígrafe en la nota';
+          const hostText = m.originHost || getHostFromUrl(m.url) || '';
+          return `<div class="media-tile ${isPicked ? 'picked' : ''}" title="${esc(capText)}">
             ${m.kind === 'video'
               ? `<video class="media-tile-preview" src="${esc(m.url)}" muted loop playsinline data-zoom-idx="${idx}"></video>`
-              : `<img class="media-tile-preview" src="${esc(m.url)}" alt="${esc(m.name)}" data-zoom-idx="${idx}">`}
+              : `<img class="media-tile-preview" src="${esc(m.url)}" alt="${esc(capText)}" data-zoom-idx="${idx}">`}
             <div class="media-tile-actions">
               <span class="r-badge ${rm.cls}" title="${esc(rm.label)}">${rm.short}${m.noDerivatives ? ' · Sin recorte' : ''}</span>
+              <div class="media-tile-cap">${esc(capText)}</div>
+              ${hostText ? `<div class="media-tile-host">${esc(hostText)}</div>` : ''}
               <div style="display:flex;gap:4px;">
                 <button type="button" class="btn btn-sm ${isPicked ? 'btn-sage active' : 'btn-sage'}" style="flex:1;" data-pick-media-idx="${idx}">${isPicked ? '✓ Elegido' : '+ Elegir'}</button>
                 <button type="button" class="btn btn-sm" data-zoom-idx="${idx}" title="Lupa fullscreen (solo esta nota)">⤢</button>
@@ -1050,9 +1123,40 @@
       </div>
     `;
 
+    const roleMeta = getItemSourceRole(item);
+    const factTime = getItemFactTime(item);
+    const openCount = media.filter(m => m.rights === 'own_cc0' || m.rights === 'permission').length;
+    const videoCount = media.filter(m => m.kind === 'video').length;
+    const readMin = item.readMinutes || Math.max(1, Math.round((item.cleanReaderHtml || '').replace(/<[^>]+>/g, ' ').split(/\s+/).filter(Boolean).length / 200));
+    const pubDateTxt = item.publishedAt ? new Date(item.publishedAt).toLocaleDateString('es-UY', { day: '2-digit', month: 'short', year: 'numeric' }) : '';
+    const primaryLinks = Array.isArray(item.primaryLinks) ? item.primaryLinks : [];
+    const harvestPart = item.isPartialExcerpt
+      ? `<span class="prod-harvest-warn">⚠️ Extracto parcial del sitio</span> · ${item.link ? `<a href="${esc(item.link)}" target="_blank" rel="noopener noreferrer" style="color:var(--sand);font-weight:700;">Abrir nota completa ↗</a>` : ''}`
+      : `Lectura ~${readMin} min · ${media.length} foto(s)${openCount ? ` (${openCount} aptas aire)` : ''}${videoCount ? ` · ${videoCount} video(s)` : ''}`;
+    const ovilloChipsHtml = primaryLinks.length
+      ? primaryLinks.map(lk => `<a class="ovillo-chip" href="${esc(lk.url)}" target="_blank" rel="noopener noreferrer" title="${esc(lk.url)}">${esc(lk.label)} <span style="opacity:0.65;">(${esc(lk.host)}) ↗</span></a>`).join('')
+      : `<span class="muted-note">Sin enlaces externos embebidos en este resumen · usá Wikipedia o Google arriba para ir al origen</span>`;
+    const producerCardHtml = `
+      <div class="producer-card">
+        <div class="producer-row">
+          <div class="producer-pills">
+            <span class="prod-role-pill" title="${esc(roleMeta.guide)}">${esc(roleMeta.label)}</span>
+            <span class="prod-time-pill ${esc(factTime.cls)} tabular" title="Temporalidad del hecho, separada de la fecha del post">${esc(factTime.label)}</span>
+            ${pubDateTxt ? `<span class="muted-note tabular">Post: ${esc(pubDateTxt)}</span>` : ''}
+          </div>
+          <div class="prod-harvest-line tabular">${harvestPart}</div>
+        </div>
+        <div class="ovillo-row">
+          <span class="label-xs" style="margin:0;color:var(--sand);">🧶 Tirar del ovillo (fuentes primarias):</span>
+          ${ovilloChipsHtml}
+        </div>
+      </div>
+    `;
+
     body.innerHTML = `
       ${stripHtml}
       ${preproBoxHtml}
+      ${producerCardHtml}
       <article class="article-paper ${paperDarkTheme ? 'theme-dark' : ''}" id="articleProseRoot" translate="yes">
         ${langBarHtml}
         <h2>${esc(displayTitle)}</h2>
@@ -1160,12 +1264,23 @@
     rBadge.textContent = rm.label;
 
     const rNote = document.getElementById('zoomRightsNote');
+    const curCaption = curMedia ? (curMedia.caption || curMedia.name || 'Sin epígrafe en la nota') : '';
+    const curHost = curMedia ? (curMedia.originHost || getHostFromUrl(curMedia.url) || '') : '';
+    const openImgLink = curMedia?.url ? ` · <a href="${esc(curMedia.url)}" target="_blank" rel="noopener noreferrer" style="color:var(--sand);font-weight:700;">Ver archivo ↗</a>` : '';
+    let rightsExplain = '';
     if (rKey === 'read_only') {
-      rNote.innerHTML = 'Esta imagen viene de prensa RSS: <strong>solo lectura/investigación</strong>. No sale al aire ni va a YouTube sin permiso o sustitución por Mi Mediateca.';
+      rightsExplain = 'Prensa RSS: <strong>solo lectura/investigación</strong>. No sale al aire ni va a YouTube sin permiso o sustitución por Mi Mediateca.';
     } else if (curMedia?.noDerivatives) {
-      rNote.textContent = 'Marcada sin recorte: protegida contra filtros y recortes destructivos al aire.';
+      rightsExplain = 'Marcada sin recorte: protegida contra filtros y recortes destructivos al aire.';
+    } else if (rKey === 'own_cc0') {
+      rightsExplain = 'Apta para salir al aire y YouTube (propia o archivo abierto con crédito).';
     } else {
-      rNote.textContent = curMedia ? (curMedia.credit || curMedia.name) : item.feedName;
+      rightsExplain = 'Permiso o cita crítica con crédito visible en pantalla.';
+    }
+    if (curMedia) {
+      rNote.innerHTML = `<div style="color:var(--cream);font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${esc(curCaption)}">${esc(curCaption)}${curHost ? ` <span style="opacity:0.7;font-weight:600;">· ${esc(curHost)}</span>` : ''}${openImgLink}</div><div style="font-size:0.68rem;">${rightsExplain}</div>`;
+    } else {
+      rNote.innerHTML = rightsExplain;
     }
 
     if (zoomView === 'visual') {

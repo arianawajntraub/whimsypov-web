@@ -63,33 +63,33 @@ const TOP_WHIMSY_SIGNALS = [
 ];
 
 const CORE_FEEDS = [
-  { id: 'colossal', name: 'Colossal', url: 'https://www.thisiscolossal.com/feed/', siteUrl: 'https://www.thisiscolossal.com/', defaultCat: 'transito', defaultLens: 'Arte', defaultRights: 'read_only', clock: '🇬🇧 LONDRES (GMT)', handle: '@thisiscolossal' },
-  { id: 'pdr', name: 'The Public Domain Review', url: 'https://publicdomainreview.org/rss.xml', siteUrl: 'https://publicdomainreview.org/', defaultCat: 'transito', defaultLens: 'Libros', defaultRights: 'check_cc0', clock: '🇬🇧 LONDRES (GMT)', handle: '@publicdomainrev' },
-  { id: 'quanta', name: 'Quanta Magazine', url: 'https://www.quantamagazine.org/feed/', fallbackUrl: 'https://api.quantamagazine.org/feed/', siteUrl: 'https://www.quantamagazine.org/', defaultCat: 'clima', defaultLens: 'Física', defaultRights: 'read_only', clock: '🇺🇸 NUEVA YORK (EST)', handle: '@quantamag' },
-  { id: 'smithsonian-smart', name: 'Smithsonian Smart News', url: 'https://www.smithsonianmag.com/rss/smart-news/', siteUrl: 'https://www.smithsonianmag.com/smart-news/', defaultCat: 'clima', defaultLens: 'Ciencia y buenas noticias científicas', defaultRights: 'read_only', clock: '🇺🇸 NUEVA YORK (EST)', handle: '@smithsonianmag' },
-  { id: 'smithsonian-arts', name: 'Smithsonian Arts & Culture', url: 'https://www.smithsonianmag.com/rss/arts-culture/', siteUrl: 'https://www.smithsonianmag.com/arts-culture/', defaultCat: 'transito', defaultLens: 'Arte', defaultRights: 'read_only', clock: '🇺🇸 NUEVA YORK (EST)', handle: '@smithsonianmag' },
-  { id: 'hyperallergic', name: 'Hyperallergic', url: 'https://hyperallergic.com/feed/', siteUrl: 'https://hyperallergic.com/', defaultCat: 'transito', defaultLens: 'Arte', defaultRights: 'read_only', clock: '🇺🇸 NUEVA YORK (EST)', handle: '@hyperallergic' },
-  { id: 'aeon', name: 'Aeon Magazine', url: 'https://aeon.co/feed.rss', siteUrl: 'https://aeon.co/', defaultCat: 'arrobar', defaultLens: 'Grandes ideas y filosofía', defaultRights: 'read_only', clock: '🇬🇧 LONDRES (GMT)', handle: '@aeonmag' },
-  { id: 'openculture', name: 'Open Culture', url: 'https://www.openculture.com/feed', siteUrl: 'https://www.openculture.com/', defaultCat: 'transito', defaultLens: 'Cine', defaultRights: 'read_only', clock: '🇺🇸 NUEVA YORK (EST)', handle: '@openculture' },
-  { id: 'nautilus', name: 'Nautilus', url: 'https://nautil.us/feed/', siteUrl: 'https://nautil.us/', defaultCat: 'clima', defaultLens: 'Ciencia y buenas noticias científicas', defaultRights: 'read_only', clock: '🇺🇸 NUEVA YORK (EST)', handle: '@NautilusMag' },
-  { id: 'vam', name: 'Victoria & Albert Museum', url: 'https://www.vam.ac.uk/blog/feed', siteUrl: 'https://www.vam.ac.uk/blog', defaultCat: 'transito', defaultLens: 'Moda y cultura textil', defaultRights: 'check_cc0', clock: '🇬🇧 LONDRES (GMT)', handle: '@vamuseum' },
-  { id: 'bhl', name: 'Biodiversity Heritage Library', url: 'https://blog.biodiversitylibrary.org/feed', siteUrl: 'https://blog.biodiversitylibrary.org/', defaultCat: 'clima', defaultLens: 'Botánica', defaultRights: 'check_cc0', clock: '🇺🇸 NUEVA YORK (EST)', handle: '@biodivlibrary' },
-  { id: 'minutaw', name: 'La Minuta W (Substack)', url: 'https://arianawajntraub.substack.com/feed', siteUrl: 'https://arianawajntraub.substack.com/', defaultCat: 'hilo', defaultLens: 'Libros', defaultRights: 'own_cc0', clock: '🇺🇾 PUNTA DEL ESTE / GARZÓN', handle: '@arianawajntraub' },
-  { id: 'emergence', name: 'Emergence Magazine', url: 'https://emergencemagazine.org/feed/', siteUrl: 'https://emergencemagazine.org/', defaultCat: 'arrobar', defaultLens: 'Espiritualidad (cero autoayuda)', defaultRights: 'read_only', clock: '🇺🇸 NUEVA YORK (EST)', handle: '@emergencemag' },
-  { id: 'thetorah', name: 'TheTorah.com', url: 'https://www.thetorah.com/rss', siteUrl: 'https://www.thetorah.com/', defaultCat: 'hilo', defaultLens: 'La Biblia y filología antigua', defaultRights: 'read_only', clock: '🇮🇱 JAFFA / JERUSALÉN', handle: '@thetorah_com' },
-  { id: 'marginalia-rev', name: 'Marginalia Review of Books', url: 'https://themarginaliareview.com/feed/', siteUrl: 'https://themarginaliareview.com/', defaultCat: 'hilo', defaultLens: 'La Biblia y filología antigua', defaultRights: 'read_only', clock: '🇺🇸 NUEVA YORK (EST)', handle: '@marginaliarb' },
-  { id: 'creativecommons', name: 'Creative Commons Blog', url: 'https://creativecommons.org/blog/feed/', siteUrl: 'https://creativecommons.org/blog/', defaultCat: 'clima', defaultLens: 'Innovación abierta (Open Innovation)', defaultRights: 'check_cc0', clock: '🇺🇸 NUEVA YORK (EST)', handle: '@creativecommons' },
-  { id: 'mit-medialab', name: 'MIT Media Lab', url: 'https://www.media.mit.edu/feed/', siteUrl: 'https://www.media.mit.edu/', defaultCat: 'clima', defaultLens: 'Innovación en la educación', defaultRights: 'read_only', clock: '🇺🇸 NUEVA YORK (EST)', handle: '@medialab' },
-  { id: 'restofworld', name: 'Rest of World', url: 'https://restofworld.org/feed/latest/rss', siteUrl: 'https://restofworld.org/', defaultCat: 'clima', defaultLens: 'IA y tecnología', defaultRights: 'read_only', clock: '🇺🇸 NUEVA YORK (EST)', handle: '@restofworld' },
-  { id: 'mit-tech', name: 'MIT Technology Review', url: 'https://www.technologyreview.com/feed/', siteUrl: 'https://www.technologyreview.com/', defaultCat: 'clima', defaultLens: 'IA y tecnología', defaultRights: 'read_only', clock: '🇺🇸 NUEVA YORK (EST)', handle: '@techreview' },
-  { id: 'mubi', name: 'MUBI Notebook', url: 'https://mubi.com/en/notebook/posts.rss', siteUrl: 'https://mubi.com/en/notebook', defaultCat: 'transito', defaultLens: 'Cine', defaultRights: 'read_only', clock: '🇬🇧 LONDRES (GMT)', handle: '@mubinotebook' },
-  { id: 'marginalian', name: 'The Marginalian', url: 'https://www.themarginalian.org/feed/', siteUrl: 'https://www.themarginalian.org/', defaultCat: 'arrobar', defaultLens: 'Poesía', defaultRights: 'read_only', clock: '🇺🇸 NUEVA YORK (EST)', handle: '@brainpickings' },
-  { id: 'sapiens', name: 'SAPIENS Anthropology', url: 'https://www.sapiens.org/feed/', siteUrl: 'https://www.sapiens.org/', defaultCat: 'transito', defaultLens: 'Conocimiento aborigen y ancestral', defaultRights: 'read_only', clock: '🇺🇸 NUEVA YORK (EST)', handle: '@sapiens_org' },
-  { id: 'conversation-es', name: 'The Conversation (ES)', url: 'https://theconversation.com/es/articles.atom', siteUrl: 'https://theconversation.com/es', defaultCat: 'clima', defaultLens: 'Movimientos sociales', defaultRights: 'read_only', clock: '🇪🇸 MADRID / LATAM', handle: '@conversation_es' },
-  { id: 'elpais-cultura', name: 'El País Cultura', url: 'https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/section/cultura/portada', siteUrl: 'https://elpais.com/cultura/', defaultCat: 'arrobar', defaultLens: 'Percepción del idioma', defaultRights: 'read_only', clock: '🇪🇸 MADRID', handle: '@el_pais' },
-  { id: 'sobreciencia-uy', name: 'SobreCiencia Uruguay', url: 'https://sobreciencia.uy/feed/', siteUrl: 'https://sobreciencia.uy/', defaultCat: 'arrobar', defaultLens: 'Ciencia y buenas noticias científicas', defaultRights: 'read_only', clock: '🇺🇾 PUNTA DEL ESTE / MONTEVIDEO', handle: '@sobreciencia' },
-  { id: 'nexciencia-uba', name: 'NEXciencia (Exactas UBA)', url: 'https://nexciencia.exactas.uba.ar/feed/', siteUrl: 'https://nexciencia.exactas.uba.ar/', defaultCat: 'arrobar', defaultLens: 'Ciencia y buenas noticias científicas', defaultRights: 'read_only', clock: '🇦🇷 BUENOS AIRES', handle: '@Exactas_UBA' },
-  { id: 'eternacadencia', name: 'Eterna Cadencia Blog', url: 'https://www.eternacadencia.com.ar/blog/feed', siteUrl: 'https://www.eternacadencia.com.ar/blog', defaultCat: 'hilo', defaultLens: 'Libros', defaultRights: 'read_only', clock: '🇦🇷 BUENOS AIRES', handle: '@eternacadencia' }
+  { id: 'colossal', name: 'Colossal', url: 'https://www.thisiscolossal.com/feed/', siteUrl: 'https://www.thisiscolossal.com/', defaultCat: 'transito', defaultLens: 'Arte', defaultRights: 'read_only', sourceRole: 'caso_visual', clock: '🇬🇧 LONDRES (GMT)', handle: '@thisiscolossal' },
+  { id: 'pdr', name: 'The Public Domain Review', url: 'https://publicdomainreview.org/rss.xml', siteUrl: 'https://publicdomainreview.org/', defaultCat: 'transito', defaultLens: 'Libros', defaultRights: 'check_cc0', sourceRole: 'archivo', clock: '🇬🇧 LONDRES (GMT)', handle: '@publicdomainrev' },
+  { id: 'quanta', name: 'Quanta Magazine', url: 'https://www.quantamagazine.org/feed/', fallbackUrl: 'https://api.quantamagazine.org/feed/', siteUrl: 'https://www.quantamagazine.org/', defaultCat: 'clima', defaultLens: 'Física', defaultRights: 'read_only', sourceRole: 'investigacion', clock: '🇺🇸 NUEVA YORK (EST)', handle: '@quantamag' },
+  { id: 'smithsonian-smart', name: 'Smithsonian Smart News', url: 'https://www.smithsonianmag.com/rss/smart-news/', siteUrl: 'https://www.smithsonianmag.com/smart-news/', defaultCat: 'clima', defaultLens: 'Ciencia y buenas noticias científicas', defaultRights: 'read_only', sourceRole: 'investigacion', clock: '🇺🇸 NUEVA YORK (EST)', handle: '@smithsonianmag' },
+  { id: 'smithsonian-arts', name: 'Smithsonian Arts & Culture', url: 'https://www.smithsonianmag.com/rss/arts-culture/', siteUrl: 'https://www.smithsonianmag.com/arts-culture/', defaultCat: 'transito', defaultLens: 'Arte', defaultRights: 'read_only', sourceRole: 'caso_visual', clock: '🇺🇸 NUEVA YORK (EST)', handle: '@smithsonianmag' },
+  { id: 'hyperallergic', name: 'Hyperallergic', url: 'https://hyperallergic.com/feed/', siteUrl: 'https://hyperallergic.com/', defaultCat: 'transito', defaultLens: 'Arte', defaultRights: 'read_only', sourceRole: 'caso_visual', clock: '🇺🇸 NUEVA YORK (EST)', handle: '@hyperallergic' },
+  { id: 'aeon', name: 'Aeon Magazine', url: 'https://aeon.co/feed.rss', siteUrl: 'https://aeon.co/', defaultCat: 'arrobar', defaultLens: 'Grandes ideas y filosofía', defaultRights: 'read_only', sourceRole: 'ensayo_colega', clock: '🇬🇧 LONDRES (GMT)', handle: '@aeonmag' },
+  { id: 'openculture', name: 'Open Culture', url: 'https://www.openculture.com/feed', siteUrl: 'https://www.openculture.com/', defaultCat: 'transito', defaultLens: 'Cine', defaultRights: 'read_only', sourceRole: 'ensayo_colega', clock: '🇺🇸 NUEVA YORK (EST)', handle: '@openculture' },
+  { id: 'nautilus', name: 'Nautilus', url: 'https://nautil.us/feed/', siteUrl: 'https://nautil.us/', defaultCat: 'clima', defaultLens: 'Ciencia y buenas noticias científicas', defaultRights: 'read_only', sourceRole: 'investigacion', clock: '🇺🇸 NUEVA YORK (EST)', handle: '@NautilusMag' },
+  { id: 'vam', name: 'Victoria & Albert Museum', url: 'https://www.vam.ac.uk/blog/feed', siteUrl: 'https://www.vam.ac.uk/blog', defaultCat: 'transito', defaultLens: 'Moda y cultura textil', defaultRights: 'check_cc0', sourceRole: 'archivo', clock: '🇬🇧 LONDRES (GMT)', handle: '@vamuseum' },
+  { id: 'bhl', name: 'Biodiversity Heritage Library', url: 'https://blog.biodiversitylibrary.org/feed', siteUrl: 'https://blog.biodiversitylibrary.org/', defaultCat: 'clima', defaultLens: 'Botánica', defaultRights: 'check_cc0', sourceRole: 'archivo', clock: '🇺🇸 NUEVA YORK (EST)', handle: '@biodivlibrary' },
+  { id: 'minutaw', name: 'La Minuta W (Substack)', url: 'https://arianawajntraub.substack.com/feed', siteUrl: 'https://arianawajntraub.substack.com/', defaultCat: 'hilo', defaultLens: 'Libros', defaultRights: 'own_cc0', sourceRole: 'archivo_propio', clock: '🇺🇾 PUNTA DEL ESTE / GARZÓN', handle: '@arianawajntraub' },
+  { id: 'emergence', name: 'Emergence Magazine', url: 'https://emergencemagazine.org/feed/', siteUrl: 'https://emergencemagazine.org/', defaultCat: 'arrobar', defaultLens: 'Espiritualidad (cero autoayuda)', defaultRights: 'read_only', sourceRole: 'ensayo_colega', clock: '🇺🇸 NUEVA YORK (EST)', handle: '@emergencemag' },
+  { id: 'thetorah', name: 'TheTorah.com', url: 'https://www.thetorah.com/rss', siteUrl: 'https://www.thetorah.com/', defaultCat: 'hilo', defaultLens: 'La Biblia y filología antigua', defaultRights: 'read_only', sourceRole: 'archivo', clock: '🇮🇱 JAFFA / JERUSALÉN', handle: '@thetorah_com' },
+  { id: 'marginalia-rev', name: 'Marginalia Review of Books', url: 'https://themarginaliareview.com/feed/', siteUrl: 'https://themarginaliareview.com/', defaultCat: 'hilo', defaultLens: 'La Biblia y filología antigua', defaultRights: 'read_only', sourceRole: 'archivo', clock: '🇺🇸 NUEVA YORK (EST)', handle: '@marginaliarb' },
+  { id: 'creativecommons', name: 'Creative Commons Blog', url: 'https://creativecommons.org/blog/feed/', siteUrl: 'https://creativecommons.org/blog/', defaultCat: 'clima', defaultLens: 'Innovación abierta (Open Innovation)', defaultRights: 'check_cc0', sourceRole: 'evidencia', clock: '🇺🇸 NUEVA YORK (EST)', handle: '@creativecommons' },
+  { id: 'mit-medialab', name: 'MIT Media Lab', url: 'https://www.media.mit.edu/feed/', siteUrl: 'https://www.media.mit.edu/', defaultCat: 'clima', defaultLens: 'Innovación en la educación', defaultRights: 'read_only', sourceRole: 'evidencia', clock: '🇺🇸 NUEVA YORK (EST)', handle: '@medialab' },
+  { id: 'restofworld', name: 'Rest of World', url: 'https://restofworld.org/feed/latest/rss', siteUrl: 'https://restofworld.org/', defaultCat: 'clima', defaultLens: 'IA y tecnología', defaultRights: 'read_only', sourceRole: 'evidencia', clock: '🇺🇸 NUEVA YORK (EST)', handle: '@restofworld' },
+  { id: 'mit-tech', name: 'MIT Technology Review', url: 'https://www.technologyreview.com/feed/', siteUrl: 'https://www.technologyreview.com/', defaultCat: 'clima', defaultLens: 'IA y tecnología', defaultRights: 'read_only', sourceRole: 'evidencia', clock: '🇺🇸 NUEVA YORK (EST)', handle: '@techreview' },
+  { id: 'mubi', name: 'MUBI Notebook', url: 'https://mubi.com/en/notebook/posts.rss', siteUrl: 'https://mubi.com/en/notebook', defaultCat: 'transito', defaultLens: 'Cine', defaultRights: 'read_only', sourceRole: 'caso_visual', clock: '🇬🇧 LONDRES (GMT)', handle: '@mubinotebook' },
+  { id: 'marginalian', name: 'The Marginalian', url: 'https://www.themarginalian.org/feed/', siteUrl: 'https://www.themarginalian.org/', defaultCat: 'arrobar', defaultLens: 'Poesía', defaultRights: 'read_only', sourceRole: 'ensayo_colega', clock: '🇺🇸 NUEVA YORK (EST)', handle: '@brainpickings' },
+  { id: 'sapiens', name: 'SAPIENS Anthropology', url: 'https://www.sapiens.org/feed/', siteUrl: 'https://www.sapiens.org/', defaultCat: 'transito', defaultLens: 'Conocimiento aborigen y ancestral', defaultRights: 'read_only', sourceRole: 'evidencia', clock: '🇺🇸 NUEVA YORK (EST)', handle: '@sapiens_org' },
+  { id: 'conversation-es', name: 'The Conversation (ES)', url: 'https://theconversation.com/es/articles.atom', siteUrl: 'https://theconversation.com/es', defaultCat: 'clima', defaultLens: 'Movimientos sociales', defaultRights: 'read_only', sourceRole: 'evidencia', clock: '🇪🇸 MADRID / LATAM', handle: '@conversation_es' },
+  { id: 'elpais-cultura', name: 'El País Cultura', url: 'https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/section/cultura/portada', siteUrl: 'https://elpais.com/cultura/', defaultCat: 'arrobar', defaultLens: 'Percepción del idioma', defaultRights: 'read_only', sourceRole: 'ensayo_colega', clock: '🇪🇸 MADRID', handle: '@el_pais' },
+  { id: 'sobreciencia-uy', name: 'SobreCiencia Uruguay', url: 'https://sobreciencia.uy/feed/', siteUrl: 'https://sobreciencia.uy/', defaultCat: 'arrobar', defaultLens: 'Ciencia y buenas noticias científicas', defaultRights: 'read_only', sourceRole: 'investigacion', clock: '🇺🇾 PUNTA DEL ESTE / MONTEVIDEO', handle: '@sobreciencia' },
+  { id: 'nexciencia-uba', name: 'NEXciencia (Exactas UBA)', url: 'https://nexciencia.exactas.uba.ar/feed/', siteUrl: 'https://nexciencia.exactas.uba.ar/', defaultCat: 'arrobar', defaultLens: 'Ciencia y buenas noticias científicas', defaultRights: 'read_only', sourceRole: 'investigacion', clock: '🇦🇷 BUENOS AIRES', handle: '@Exactas_UBA' },
+  { id: 'eternacadencia', name: 'Eterna Cadencia Blog', url: 'https://www.eternacadencia.com.ar/blog/feed', siteUrl: 'https://www.eternacadencia.com.ar/blog', defaultCat: 'hilo', defaultLens: 'Libros', defaultRights: 'read_only', sourceRole: 'ensayo_colega', clock: '🇦🇷 BUENOS AIRES', handle: '@eternacadencia' }
 ];
 
 const WEEKLY_SUGGESTED_FEEDS = [
@@ -231,51 +231,141 @@ function isSizedWpVariant(url = '') {
   return /-\d{2,4}x\d{2,4}(?=\.(?:jpe?g|png|webp|gif)(?:\?|$))/i.test(url);
 }
 
-function pushUniqueImage(found, seenMap, abs, caption) {
+function getOriginHost(url = '') {
+  try {
+    return new URL(url).hostname.replace(/^www\./, '').toLowerCase();
+  } catch {
+    return '';
+  }
+}
+
+function stripRelatedContainers(html = '') {
+  return decodeEntities(html || '')
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<noscript[\s\S]*?<\/noscript>/gi, ' ')
+    .replace(/<form[\s\S]*?<\/form>/gi, ' ')
+    .replace(/<aside[\s\S]*?<\/aside>/gi, ' ')
+    .replace(/<nav[\s\S]*?<\/nav>/gi, ' ')
+    .replace(/<footer[\s\S]*?<\/footer>/gi, ' ')
+    .replace(/<svg[\s\S]*?<\/svg>/gi, ' ')
+    .replace(/<(section|div|ul|ol)\b[^>]*(?:class|id)\s*=\s*["'][^"']*(?:related|recommended|jp-relatedposts|yarpp|sharedaddy|more-from|more-stories|author-box|sidebar|comments|newsletter|promo|widget|signup|subscribe)[^"']*["'][^>]*>[\s\S]*?<\/\1>/gi, ' ');
+}
+
+function cleanImgCaption(raw = '') {
+  const txt = stripTags(raw || '').replace(/\s+/g, ' ').trim();
+  if (!txt) return '';
+  if (/^(?:img|dsc|pxl|screenshot|image|foto|picture|photo)[_-]?\d*(?:\.[a-z0-9]{2,4})?$/i.test(txt)) return '';
+  if (/^(imagen en alta resolución de la fuente|imagen extraída de la fuente original|imagen principal del artículo)$/i.test(txt)) return '';
+  return txt.slice(0, 220);
+}
+
+function pickBestFromTag(tag = '') {
+  const srcsetM = tag.match(/(?:srcset|data-srcset)\s*=\s*["']([^"']+)["']/i);
+  if (srcsetM) {
+    const parts = srcsetM[1].split(',').map(s => s.trim()).filter(Boolean);
+    if (parts.length) {
+      const lastUrl = parts[parts.length - 1].split(/\s+/)[0];
+      if (lastUrl) return lastUrl;
+    }
+  }
+  const srcM = tag.match(/(?:data-lazy-src|data-src|data-original|src)\s*=\s*["']([^"']+)["']/i);
+  return srcM ? srcM[1] : '';
+}
+
+function pushUniqueImage(found, seenMap, abs, caption = '', hasRealCaption = false) {
   const key = normalizeImageDedupKey(abs);
   if (!key) return;
+  const cleanCap = cleanImgCaption(caption);
+  const realFlag = Boolean(hasRealCaption && cleanCap);
   if (seenMap.has(key)) {
     const existingIdx = seenMap.get(key);
     const existing = found[existingIdx];
-    if (existing && isSizedWpVariant(existing.url) && !isSizedWpVariant(abs)) {
-      found[existingIdx] = { url: abs, caption: caption || existing.caption };
-    }
+    const nextUrl = (existing && isSizedWpVariant(existing.url) && !isSizedWpVariant(abs)) ? abs : existing.url;
+    const nextCap = realFlag ? cleanCap : (existing.hasRealCaption ? existing.caption : (cleanCap || existing.caption));
+    const nextReal = Boolean(existing.hasRealCaption || realFlag);
+    found[existingIdx] = {
+      ...existing,
+      url: nextUrl,
+      caption: nextCap,
+      hasRealCaption: nextReal,
+      originHost: getOriginHost(nextUrl)
+    };
     return;
   }
   seenMap.set(key, found.length);
-  found.push({ url: abs, caption });
+  found.push({
+    url: abs,
+    caption: cleanCap,
+    hasRealCaption: realFlag,
+    originHost: getOriginHost(abs)
+  });
 }
 
 function extractImagesFromHtml(html = '', baseUrl = '') {
   const found = [];
   const seenMap = new Map();
-  const pushImg = (rawUrl, caption = '') => {
+  const cleanScope = stripRelatedContainers(html);
+  const baseHost = getOriginHost(baseUrl);
+
+  const pushImg = (rawUrl, caption = '', hasRealCaption = false) => {
     const abs = resolveUrl(rawUrl, baseUrl);
     if (!abs || !isValidArticleImage(abs)) return;
-    pushUniqueImage(found, seenMap, abs, stripTags(caption).slice(0, 140) || 'Imagen extraída de la fuente original');
+    pushUniqueImage(found, seenMap, abs, caption, hasRealCaption);
   };
 
-  const srcsetMatches = [...html.matchAll(/(?:srcset|data-srcset)\s*=\s*["']([^"']+)["']/gi)];
-  for (const m of srcsetMatches) {
-    const parts = m[1].split(',').map(s => s.trim()).filter(Boolean);
-    if (parts.length) {
-      const last = parts[parts.length - 1].split(/\s+/)[0];
-      pushImg(last, 'Imagen en alta resolución de la fuente');
+  // Paso 1: Bloques <figure> con <figcaption> real
+  const figureMatches = [...cleanScope.matchAll(/<figure\b[^>]*>([\s\S]*?)<\/figure>/gi)];
+  for (const fm of figureMatches) {
+    const figInner = fm[1];
+    const capM = figInner.match(/<figcaption\b[^>]*>([\s\S]*?)<\/figcaption>/i);
+    const figCap = capM ? cleanImgCaption(capM[1]) : '';
+    const imgsInFig = [...figInner.matchAll(/<img\b[^>]*>/gi)];
+    for (const imM of imgsInFig) {
+      const tag = imM[0];
+      const rawSrc = pickBestFromTag(tag);
+      const altM = tag.match(/alt\s*=\s*["']([^"']*)["']/i);
+      const titleM = tag.match(/(?:data-caption|title)\s*=\s*["']([^"']*)["']/i);
+      const bestCap = figCap || cleanImgCaption(altM?.[1] || '') || cleanImgCaption(titleM?.[1] || '');
+      if (rawSrc) pushImg(rawSrc, bestCap, Boolean(bestCap));
     }
   }
 
-  const imgMatches = [...html.matchAll(/<img\b[^>]*>/gi)];
+  // Paso 2: <img> sueltos dentro del cuerpo (descartando tarjetas enlazadas a otras notas)
+  const scopedNoRelatedLinks = cleanScope.replace(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi, (full, attrs, inner) => {
+    if (!/<img\b/i.test(inner)) return full;
+    const hrefM = attrs.match(/href\s*=\s*["']([^"']+)["']/i);
+    const clsM = attrs.match(/class\s*=\s*["']([^"']+)["']/i);
+    const linkText = stripTags(inner).trim();
+    if (clsM && /related|card|thumb|post-link|next|prev/i.test(clsM[1])) return ' ';
+    if (hrefM && baseHost) {
+      const absHref = resolveUrl(hrefM[1], baseUrl);
+      const hrefHost = getOriginHost(absHref);
+      const isDirectImage = /\.(?:jpe?g|png|webp|gif)(?:\?|$)/i.test(absHref);
+      if (hrefHost === baseHost && !isDirectImage && linkText.length > 22 && absHref !== baseUrl) {
+        return ' ';
+      }
+    }
+    return full;
+  });
+
+  const imgMatches = [...scopedNoRelatedLinks.matchAll(/<img\b[^>]*>/gi)];
   for (const m of imgMatches) {
     const tag = m[0];
-    const srcM = tag.match(/(?:data-lazy-src|data-src|data-original|src)\s*=\s*["']([^"']+)["']/i);
+    const rawSrc = pickBestFromTag(tag);
     const altM = tag.match(/alt\s*=\s*["']([^"']*)["']/i);
-    if (srcM) pushImg(srcM[1], altM ? altM[1] : '');
+    const titleM = tag.match(/(?:data-caption|title)\s*=\s*["']([^"']*)["']/i);
+    const bestCap = cleanImgCaption(altM?.[1] || '') || cleanImgCaption(titleM?.[1] || '');
+    if (rawSrc) pushImg(rawSrc, bestCap, Boolean(bestCap));
   }
 
-  const metaMatches = [...html.matchAll(/<meta\b[^>]+(?:property|name)\s*=\s*["'](?:og:image|twitter:image|og:image:secure_url)["'][^>]*>/gi)];
-  for (const m of metaMatches) {
-    const contentM = m[0].match(/content\s*=\s*["']([^"']+)["']/i);
-    if (contentM) pushImg(contentM[1], 'Imagen principal del artículo');
+  // Paso 3: Solo si no apareció ninguna foto en el cuerpo, leer meta og:image
+  if (found.length === 0) {
+    const metaMatches = [...html.matchAll(/<meta\b[^>]+(?:property|name)\s*=\s*["'](?:og:image|twitter:image|og:image:secure_url)["'][^>]*>/gi)];
+    for (const m of metaMatches) {
+      const contentM = m[0].match(/content\s*=\s*["']([^"']+)["']/i);
+      if (contentM) pushImg(contentM[1], '', false);
+    }
   }
 
   return found;
@@ -376,17 +466,52 @@ function extractVideosFromHtml(html = '', baseUrl = '', imagesList = []) {
   return found.slice(0, 6);
 }
 
+function extractPrimaryLinksFromHtml(html = '', baseUrl = '') {
+  const cleanScope = stripRelatedContainers(html);
+  const baseHost = getOriginHost(baseUrl);
+  const seenUrls = new Set();
+  const scored = [];
+
+  const BAD_HOST_RE = /(?:facebook\.com|fb\.com|twitter\.com|x\.com\/intent|t\.co|pinterest\.com|linkedin\.com\/share|reddit\.com|whatsapp\.com|mailto:|patreon\.com|paypal\.com|stripe\.com|ko-fi\.com|buymeacoffee\.com|amazon\.|amzn\.to|bookshop\.org|mailchimp\.com|mailchi\.mp|list-manage\.com|feedburner\.com|wordpress\.com|gravatar\.com|doubleclick\.net)/i;
+  const ARCHIVE_SCIENCE_RE = /(?:nasa\.gov|wikimedia\.org|metmuseum\.org|vam\.ac\.uk|biodiversitylibrary\.org|wellcomecollection\.org|loc\.gov|rijksmuseum\.nl|si\.edu|artic\.edu|chicagobotanic\.org|saic\.edu|doi\.org|nature\.com|science\.org|arxiv\.org|pubmed\.|ncbi\.nlm\.nih\.gov|conicet\.gov\.ar|uba\.ar|\.edu\b)/i;
+
+  for (const m of cleanScope.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi)) {
+    const attrs = m[1];
+    const hrefM = attrs.match(/href\s*=\s*["']([^"']+)["']/i);
+    if (!hrefM) continue;
+    const abs = resolveUrl(hrefM[1], baseUrl);
+    if (!abs || !/^https?:\/\//i.test(abs)) continue;
+    const host = getOriginHost(abs);
+    if (!host || host === baseHost) continue;
+    if (BAD_HOST_RE.test(abs)) continue;
+    if (/\.(?:jpe?g|png|webp|gif|svg|css|js)(?:\?|$)/i.test(abs)) continue;
+
+    const cleanUrl = abs.split('#')[0];
+    if (seenUrls.has(cleanUrl)) continue;
+    seenUrls.add(cleanUrl);
+
+    const rawText = stripTags(m[2]).replace(/\s+/g, ' ').trim();
+    if (!rawText || rawText.length < 2 || /^(here|aquí|link|source|fuente|read more|leer más|click)$/i.test(rawText)) continue;
+
+    let priority = 10;
+    if (/instagram\.com\/[a-z0-9_.]+/i.test(cleanUrl)) priority += 35;
+    else if (ARCHIVE_SCIENCE_RE.test(host) || ARCHIVE_SCIENCE_RE.test(cleanUrl)) priority += 40;
+    else if (/wikipedia\.org/i.test(host)) priority += 20;
+    else if (!/youtube\.com|vimeo\.com|substack\.com|medium\.com/i.test(host)) priority += 25;
+
+    const label = rawText.length > 42 ? `${rawText.slice(0, 40)}…` : rawText;
+    scored.push({ label, url: cleanUrl, host, priority });
+  }
+
+  return scored
+    .sort((a, b) => b.priority - a.priority)
+    .slice(0, 5)
+    .map(({ label, url, host }) => ({ label, url, host }));
+}
+
 function buildCleanReaderHtml(rawHtml = '', baseUrl = '', extractedImages = [], fallbackSummary = '') {
-  let cleaned = decodeEntities(rawHtml || '')
-    .replace(/<script[\s\S]*?<\/script>/gi, '')
-    .replace(/<style[\s\S]*?<\/style>/gi, '')
-    .replace(/<noscript[\s\S]*?<\/noscript>/gi, '')
-    .replace(/<form[\s\S]*?<\/form>/gi, '')
-    .replace(/<aside[\s\S]*?<\/aside>/gi, '')
-    .replace(/<nav[\s\S]*?<\/nav>/gi, '')
-    .replace(/<footer[\s\S]*?<\/footer>/gi, '')
-    .replace(/<svg[\s\S]*?<\/svg>/gi, '')
-    .replace(/\s(?:style|class|id|onclick|onload|data-[a-z0-9_-]+)\s*=\s*["'][^"']*["']/gi, '');
+  let cleaned = stripRelatedContainers(rawHtml || '')
+    .replace(/\s(?:style|class|id|onclick|onload|width|height|srcset|sizes|data-[a-z0-9_-]+)\s*=\s*["'][^"']*["']/gi, '');
 
   const allowedBlocks = [];
   const blockRe = /<(p|h2|h3|h4|blockquote|ul|ol|figure)\b[^>]*>[\s\S]*?<\/\1>/gi;
@@ -397,7 +522,7 @@ function buildCleanReaderHtml(rawHtml = '', baseUrl = '', extractedImages = [], 
       const abs = resolveUrl(u, baseUrl);
       return abs ? `href="${abs}" target="_blank" rel="noopener"` : 'href="#"';
     });
-    chunk = chunk.replace(/\sloading\s*=\s*["'][^"']*["']/gi, '');
+    chunk = chunk.replace(/\s(?:loading|width|height|srcset|sizes)\s*=\s*["'][^"']*["']/gi, '');
     chunk = chunk.replace(/src\s*=\s*["']([^"']+)["']/gi, (_, u) => {
       const abs = resolveUrl(u, baseUrl);
       return abs && isValidArticleImage(abs) ? `src="${abs}" loading="lazy"` : 'data-skip-img="1"';
@@ -406,11 +531,11 @@ function buildCleanReaderHtml(rawHtml = '', baseUrl = '', extractedImages = [], 
     const textOnly = stripTags(chunk);
     const hasImg = /<img\b[^>]+src="https?:\/\//i.test(chunk);
     if (textOnly.length > 20 || hasImg) {
-      if (!/suscrib|subscribe|cookie|newsletter|sign up|do stories and artists like this matter|become a .*member today|support independent.*publishing|appeared first on/i.test(textOnly)) {
+      if (!/suscrib|subscribe|cookie|newsletter|sign up|do stories and artists like this matter|become a .*member today|support independent.*publishing|appeared first on|patronage from readers|one-woman labor of love|lending a helping hand with a donation/i.test(textOnly)) {
         allowedBlocks.push(chunk);
       }
     }
-    if (allowedBlocks.length >= 28) break;
+    if (allowedBlocks.length >= 140) break;
   }
 
   if (allowedBlocks.length === 0 && fallbackSummary) {
@@ -421,14 +546,16 @@ function buildCleanReaderHtml(rawHtml = '', baseUrl = '', extractedImages = [], 
 }
 
 function extractArticleBodyFromPage(pageHtml = '', baseUrl = '') {
-  const artM = pageHtml.match(/<article\b[^>]*>([\s\S]*?)<\/article>/i)
+  const entryM = pageHtml.match(/<div\b[^>]*class\s*=\s*["'][^"']*(?:entry-content|post-content|article-content|article-body|story-body)[^"']*["'][^>]*>([\s\S]*?)<\/div>\s*(?:<\/article>|<footer|<aside|<section\b[^>]*related)/i)
+    || pageHtml.match(/<article\b[^>]*>([\s\S]*?)<\/article>/i)
     || pageHtml.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i);
-  const scope = artM ? artM[1] : pageHtml;
+  const rawScope = entryM ? entryM[1] : pageHtml;
+  const scope = stripRelatedContainers(rawScope);
   const imgs = extractImagesFromHtml(scope, baseUrl);
-  const pageImgs = imgs.length ? imgs : extractImagesFromHtml(pageHtml, baseUrl);
+  const pageImgs = imgs.length ? imgs : extractImagesFromHtml(stripRelatedContainers(pageHtml), baseUrl);
   const videos = extractVideosFromHtml(scope + '\n' + pageHtml, baseUrl, pageImgs);
+  const primaryLinks = extractPrimaryLinksFromHtml(scope, baseUrl);
 
-  // Extract social profile links or author @handles
   const socialHandles = [];
   for (const sm of pageHtml.matchAll(/https?:\/\/(?:www\.)?(?:instagram\.com|twitter\.com|x\.com)\/([a-zA-Z0-9_.]{2,30})/gi)) {
     const h = sm[1].toLowerCase();
@@ -438,17 +565,28 @@ function extractArticleBodyFromPage(pageHtml = '', baseUrl = '') {
   }
   const mailM = scope.match(/mailto:([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})/i);
 
+  const contentBlocks = [...scope.matchAll(/<(p|h2|h3|blockquote|figure)\b[^>]*>[\s\S]*?<\/\1>/gi)]
+    .map(m => m[0])
+    .filter(block => {
+      if (/<figure\b/i.test(block)) return /<img\b/i.test(block);
+      const t = stripTags(block);
+      return t.length > 42 && !/cookie|subscribe|privacy policy|sign in|all rights reserved|javascript|do stories and artists like this matter|become a .*member today/i.test(t);
+    })
+    .slice(0, 120);
+
   const paragraphs = [...scope.matchAll(/<p\b[^>]*>([\s\S]*?)<\/p>/gi)]
     .map(m => stripTags(m[1]))
-    .filter(t => t.length > 55 && !/cookie|subscribe|privacy policy|sign in|all rights reserved|javascript/i.test(t))
-    .slice(0, 14);
+    .filter(t => t.length > 50 && !/cookie|subscribe|privacy policy|sign in|all rights reserved|javascript|do stories and artists like this matter|become a .*member today/i.test(t))
+    .slice(0, 90);
+
   return {
     images: pageImgs,
     videos,
+    primaryLinks,
     socialHandles,
     contactEmail: mailM ? mailM[1] : '',
     paragraphs,
-    cleanHtml: paragraphs.map(p => `<p>${p}</p>`).join('\n')
+    cleanHtml: contentBlocks.length ? contentBlocks.join('\n') : paragraphs.map(p => `<p>${p}</p>`).join('\n')
   };
 }
 
@@ -495,7 +633,8 @@ function parseFeedXml(xmlText, feedMeta) {
     const addXmlImg = (u, cap) => {
       const abs = resolveUrl(u, link);
       if (!abs || !isValidArticleImage(abs)) return;
-      pushUniqueImage(xmlImgs, seenMap, abs, cap || `Imagen de ${feedMeta.name}`);
+      const realCap = cleanImgCaption(cap || '');
+      pushUniqueImage(xmlImgs, seenMap, abs, realCap, Boolean(realCap));
     };
 
     const xmlVideos = [];
@@ -532,7 +671,7 @@ function parseFeedXml(xmlText, feedMeta) {
 
     const decodedBest = decodeEntities(bestHtml);
     for (const im of extractImagesFromHtml(decodedBest, link)) {
-      addXmlImg(im.url, im.caption);
+      pushUniqueImage(xmlImgs, seenMap, im.url, im.caption, im.hasRealCaption);
     }
     for (const v of extractVideosFromHtml(decodedBest, link, xmlImgs)) {
       if (!xmlVideos.some(x => x.embedUrl === v.embedUrl)) xmlVideos.push(v);
@@ -547,6 +686,7 @@ function parseFeedXml(xmlText, feedMeta) {
       defaultCat: feedMeta.defaultCat,
       defaultLens: feedMeta.defaultLens,
       defaultRights: feedMeta.defaultRights || 'read_only',
+      sourceRole: feedMeta.sourceRole || 'evidencia',
       clock: feedMeta.clock,
       title,
       link,
@@ -882,18 +1022,64 @@ async function main() {
     }
   }));
 
+function detectFactTime(item) {
+  const hay = `${item.title || ''} ${item.summary || ''}`;
+  const yearM = hay.match(/\b(1[4-9]\d{2}|200\d|201\d)\b/);
+  const centM = hay.match(/\b(?:siglo\s+[IVX]{1,5}|\d{1,2}(?:th|st|nd|rd)\s+century)\b/i);
+  const matched = yearM ? yearM[1] : (centM ? centM[0] : '');
+  const role = item.sourceRole || 'evidencia';
+
+  if (role === 'archivo' || (role === 'ensayo_colega' && matched)) {
+    return {
+      key: 'archivo',
+      year: matched,
+      label: matched ? `◐ ARCHIVO · ${matched}` : '◐ ARCHIVO'
+    };
+  }
+  if (role === 'ensayo_colega' || role === 'archivo_propio') {
+    return {
+      key: 'atemporal',
+      year: '',
+      label: '○ ATEMPORAL / ENSAYO'
+    };
+  }
+  const ageDays = Math.max(0, (Date.now() - new Date(item.publishedAt || Date.now()).getTime()) / 86400000);
+  if (ageDays <= 180) {
+    return { key: 'ahora', year: '', label: '● AHORA' };
+  }
+  return { key: 'atemporal', year: '', label: '○ ATEMPORAL' };
+}
+
+function classifyImageRights(im, item) {
+  const host = im.originHost || getOriginHost(im.url);
+  const cap = im.caption || '';
+  if (im.isFallback || item.defaultRights === 'own_cc0') return 'own_cc0';
+  if (/(?:^|\.)(?:nasa\.gov|wikimedia\.org|metmuseum\.org|wellcomecollection\.org|biodiversitylibrary\.org|loc\.gov|rijksmuseum\.nl|si\.edu|artic\.edu)$/i.test(host)) {
+    return 'own_cc0';
+  }
+  if (/\b(?:public domain|cc0|nasa\/jpl|nasa image|nasa|wikimedia commons)\b/i.test(cap)) {
+    return 'own_cc0';
+  }
+  if (item.defaultRights === 'check_cc0' || /\b(?:cc by|courtesy of|cortesía)\b/i.test(cap)) {
+    return 'permission';
+  }
+  return 'read_only';
+}
+
   await Promise.all(collected.map(async (item, idx) => {
     let pageExtracted = null;
-    const needsEnrich = item.images.length < 2 || stripTags(item.rawHtml).length < 400 || item.videos.length === 0;
-    if (needsEnrich && item.link && !item.link.includes('substack.com')) {
+    const rawLen = stripTags(item.rawHtml).length;
+    const needsEnrich = item.link && !item.link.includes('substack.com')
+      && (rawLen < 2200 || !item.images.some(im => im.hasRealCaption) || item.images.length < 2);
+    if (needsEnrich) {
       try {
-        const html = await fetchWithTimeout(item.link, 6000);
+        const html = await fetchWithTimeout(item.link, 7000);
         pageExtracted = extractArticleBodyFromPage(html, item.link);
         const existingMap = new Map();
         item.images.forEach((i, iIdx) => existingMap.set(normalizeImageDedupKey(i.url), iIdx));
         for (const im of pageExtracted.images) {
-          if (item.images.length >= 6 && !existingMap.has(normalizeImageDedupKey(im.url))) break;
-          pushUniqueImage(item.images, existingMap, im.url, im.caption);
+          if (item.images.length >= 14 && !existingMap.has(normalizeImageDedupKey(im.url))) break;
+          pushUniqueImage(item.images, existingMap, im.url, im.caption, im.hasRealCaption);
         }
         for (const v of pageExtracted.videos || []) {
           if (!item.videos.some(x => x.embedUrl === v.embedUrl)) {
@@ -917,7 +1103,9 @@ async function main() {
               if (u && isValidArticleImage(u)) {
                 item.images.push({
                   url: u,
-                  caption: `Archivo CC0 Wikimedia Commons · ${(p.title || '').replace('File:', '').slice(0, 80)}`
+                  caption: `Archivo CC0 Wikimedia Commons · ${(p.title || '').replace('File:', '').slice(0, 80)}`,
+                  hasRealCaption: true,
+                  originHost: getOriginHost(u)
                 });
               }
             }
@@ -931,30 +1119,38 @@ async function main() {
       item.images.push({
         url: fallbackPath,
         caption: 'Lámina de archivo Whimsy POV (nota original publicada sin imagen abierta en el feed)',
+        hasRealCaption: true,
+        originHost: 'whimsy-archivo',
         isFallback: true
       });
     }
 
-    const baseHtmlForReader = (pageExtracted && pageExtracted.paragraphs.length >= 3 && stripTags(item.rawHtml).length < 450)
+    const pageLen = pageExtracted ? stripTags(pageExtracted.cleanHtml).length : 0;
+    const baseHtmlForReader = (pageExtracted && pageExtracted.paragraphs.length >= 3 && (rawLen < 450 || pageLen > rawLen + 250))
       ? pageExtracted.cleanHtml
       : item.rawHtml;
 
     item.cleanReaderHtml = buildCleanReaderHtml(baseHtmlForReader, item.link, item.images, item.summary);
+    const readerWords = stripTags(item.cleanReaderHtml).split(/\s+/).filter(Boolean).length;
+    item.readMinutes = Math.max(1, Math.round(readerWords / 200));
+    item.isPartialExcerpt = stripTags(item.cleanReaderHtml).length < 480;
+    item.sourceRole = item.sourceRole || 'evidencia';
+    item.factTime = detectFactTime(item);
+    const rawPrimary = (pageExtracted && pageExtracted.primaryLinks && pageExtracted.primaryLinks.length)
+      ? pageExtracted.primaryLinks
+      : extractPrimaryLinksFromHtml(item.rawHtml, item.link);
+    item.primaryLinks = rawPrimary.slice(0, 5);
     item.lenses = detectLenses(item);
     item.hiloRojo = findHiloRojo(item, minutas, ytVideos);
     item.defaultRights = item.defaultRights || (item.feedId === 'minutaw' ? 'own_cc0' : 'read_only');
-    const GENERIC_RSS_CAP = /^(imagen en alta resolución de la fuente|imagen extraída de la fuente original|imagen principal del artículo|lámina de |imagen de )/i;
-    item.images = item.images.map((im, imIdx) => {
-      const cap = (im.caption || '').trim();
-      const niceCaption = (!cap || GENERIC_RSS_CAP.test(cap))
-        ? `${(item.title || 'Imagen').slice(0, 44)} · Foto #${imIdx + 1}`
-        : cap;
+    item.images = item.images.map((im) => {
+      const cap = cleanImgCaption(im.caption || '');
+      const hasReal = Boolean(im.hasRealCaption && cap);
+      const originHost = im.originHost || getOriginHost(im.url);
+      const imgWithMeta = { ...im, caption: hasReal ? cap : 'Sin epígrafe en la nota', hasRealCaption: hasReal, originHost };
       return {
-        ...im,
-        caption: niceCaption,
-        rights: (im.isFallback || /CC0 Wikimedia/i.test(cap) || item.defaultRights === 'own_cc0')
-          ? 'own_cc0'
-          : (item.defaultRights === 'check_cc0' ? 'permission' : 'read_only')
+        ...imgWithMeta,
+        rights: classifyImageRights(imgWithMeta, item)
       };
     });
     item.broadcastPreset = {
