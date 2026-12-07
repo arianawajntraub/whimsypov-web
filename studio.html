@@ -10,11 +10,11 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="studio/studio.css?v=20261207a">
-  <script src="studio/vault.js?v=20261207a" defer></script>
-  <script src="studio/audio-engine.js?v=20261207a" defer></script>
-  <script src="studio/editorial.js?v=20261207a" defer></script>
-  <script src="studio/app.js?v=20261207a" defer></script>
+  <link rel="stylesheet" href="studio/studio.css?v=20261207b">
+  <script src="studio/vault.js?v=20261207b" defer></script>
+  <script src="studio/audio-engine.js?v=20261207b" defer></script>
+  <script src="studio/editorial.js?v=20261207b" defer></script>
+  <script src="studio/app.js?v=20261207b" defer></script>
 </head>
 <body class="notranslate" translate="no">
   <!-- TOPBAR UNIFICADA (48px) -->
@@ -109,10 +109,11 @@
       <!-- Visor Limpio de Lectura & Medios -->
       <section class="reader-pane" id="readerPane">
         <div class="reader-head" id="readerHead">
-          <div style="display:flex;align-items:center;gap:6px;">
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
             <button type="button" id="btnReaderPrev" class="btn btn-sm">← Ant</button>
             <button type="button" id="btnReaderNext" class="btn btn-sm">Sig →</button>
             <button type="button" id="btnOpenZoom" class="btn btn-coral btn-sm">⤢ Agrandar (F)</button>
+            <div id="readerHeadLangBar" class="lang-pill-group"></div>
           </div>
           <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
             <button type="button" id="btnSaveToggle" class="btn btn-sm">★ Guardar</button>

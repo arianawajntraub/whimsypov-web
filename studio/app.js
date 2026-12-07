@@ -197,17 +197,38 @@
     } catch {}
   }
 
+  const EN_FEED_IDS = new Set([
+    'colossal', 'pdr', 'quanta', 'smithsonian-smart', 'smithsonian-arts',
+    'hyperallergic', 'aeon', 'openculture', 'nautilus', 'vam', 'bhl',
+    'emergence', 'thetorah', 'marginalia-rev', 'creativecommons',
+    'mit-medialab', 'restofworld', 'mit-tech', 'mubi', 'marginalian', 'sapiens'
+  ]);
+  const ES_FEED_IDS = new Set([
+    'minutaw', 'conversation-es', 'elpais-cultura', 'sobreciencia-uy',
+    'nexciencia-uba', 'eternacadencia'
+  ]);
+
   function detectLang(text = '') {
     const clean = String(text || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
-    if (clean.length < 18) return 'es';
-    const enHits = (clean.match(/\b(the|and|with|that|this|from|have|was|were|they|about|which|their|into|not|are|for|but|you|we|our|his|her|artist|work|century|gallery|exhibition)\b/gi) || []).length;
+    if (clean.length < 10) return 'es';
+    const enHits = (clean.match(/\b(the|and|of|in|to|with|that|this|from|have|has|been|was|were|they|about|which|their|into|not|are|for|but|you|we|our|his|her|its|how|who|why|what|when|more|than|over|after|through|across|artist|artists|work|century|gallery|exhibition|years|world|new|science)\b/gi) || []).length;
     const ptHits = (clean.match(/\b(não|para|com|uma|mais|você|está|isso|também|pelo|pela|entre|sobre|dos|das|nos|nas|porém|mas|até|já|são|como)\b/gi) || []).length
       + (clean.match(/[ãõçê]/gi) || []).length;
     const esHits = (clean.match(/\b(el|la|los|las|una|unos|unas|para|con|por|que|del|como|entre|sobre|pero|también|desde|hasta|esto|esta|este|cuando|donde|son|fue)\b/gi) || []).length
       + (clean.match(/[áéíóúñ¿¡]/gi) || []).length;
     if (ptHits > esHits && ptHits >= 2 && ptHits >= enHits) return 'pt';
-    if (enHits >= 3 && enHits > esHits * 1.15) return 'en';
+    if (enHits >= 2 && enHits >= esHits) return 'en';
     return 'es';
+  }
+
+  function detectItemLang(item) {
+    if (!item || item.origin === 'vault' || ES_FEED_IDS.has(item.feedId)) return 'es';
+    if (item.lang && item.lang !== 'es') return item.lang;
+    const bodySnippet = String(item.cleanReaderHtml || item.fullHtml || '').replace(/<[^>]+>/g, ' ').slice(0, 900);
+    const sample = `${item.titleOriginal || item.title || ''} ${cleanPromoText(item.summary || item.quoteOriginal || item.quote || '')} ${bodySnippet}`;
+    const det = detectLang(sample);
+    if (det === 'es' && EN_FEED_IDS.has(item.feedId)) return 'en';
+    return det;
   }
 
   async function translateTextToEs(text, fromLang = 'auto') {
@@ -324,7 +345,7 @@
       return;
     }
 
-    const detLang = detectLang(`${item.title || ''} ${item.summary || ''}`);
+    const detLang = detectItemLang(item);
     if (detLang === 'es') {
       if (isModal) {
         renderNoteViewModalBody();
@@ -350,7 +371,7 @@
     const rawHtml = item.cleanReaderHtml || item.fullHtml || '';
     const cleanSummary = cleanPromoText(item.summary || item.quote || item.title || '');
     const blocks = extractParagraphsFromHtml(rawHtml, cleanSummary);
-    const titleEs = await translateTextToEs(item.title || '', detLang);
+    const titleEs = await translateTextToEs(item.titleOriginal || item.title || '', detLang);
     if (titleEs === null) {
       item._trFailed = true;
       translatingItemId = null;
@@ -364,13 +385,24 @@
     item._trFailed = false;
     item._trTitleEs = titleEs;
 
-    const textBlocks = blocks.filter(b => b.kind === 'p').slice(0, 20);
-    for (let i = 0; i < textBlocks.length; i += 4) {
-      const slice = textBlocks.slice(i, i + 4);
+    const textBlocks = blocks.filter(b => b.kind === 'p').slice(0, 90);
+    for (let i = 0; i < textBlocks.length; i += 5) {
+      const slice = textBlocks.slice(i, i + 5);
       const resList = await Promise.all(slice.map(b => translateTextToEs(b.text, detLang)));
       slice.forEach((b, si) => {
         if (resList[si]) b.esText = resList[si];
       });
+    }
+    if (Array.isArray(item.images) && item.images.length) {
+      const trCaps = item._trCaptions || {};
+      const capImgs = item.images.filter(im => im.hasRealCaption && im.caption && !/^sin epígrafe/i.test(im.caption) && !trCaps[im.url]).slice(0, 12);
+      if (capImgs.length) {
+        const capRes = await Promise.all(capImgs.map(im => translateTextToEs(im.caption, detLang)));
+        capImgs.forEach((im, ci) => {
+          if (capRes[ci]) trCaps[im.url] = capRes[ci];
+        });
+        item._trCaptions = trCaps;
+      }
     }
     const sumEs = await translateTextToEs(cleanSummary, detLang);
     if (sumEs) item._trSummaryEs = sumEs;
@@ -995,7 +1027,9 @@
     const muteBtn = document.getElementById('btnMuteFeed');
     const item = filteredItems.find(x => x.id === selectedItemId);
 
+    const headLangBar = document.getElementById('readerHeadLangBar');
     if (!item) {
+      if (headLangBar) headLangBar.innerHTML = '';
       body.innerHTML = '<div style="padding:32px;" class="muted-note">Seleccioná una novedad o un archivo propio a la izquierda para leerlo, agrandarlo o pasarlo a la Mesa.</div>';
       if (pickBtn) { pickBtn.textContent = '+ Pasar a Mesa'; pickBtn.classList.remove('active'); }
       return;
@@ -1030,7 +1064,7 @@
 
     const media = getItemMediaList(item);
     const chosenUrls = new Set(state.chosenMedia.map(m => m.url));
-    const detLang = item.origin === 'vault' ? 'es' : detectLang(`${item.title || ''} ${cleanPromoText(item.summary || '')}`);
+    const detLang = detectItemLang(item);
     const mesaLangSel = document.getElementById('mesaLangSelect');
     if (mesaLangSel) {
       mesaLangSel.style.display = detLang !== 'es' ? 'inline-flex' : 'none';
@@ -1038,6 +1072,9 @@
     }
 
     const activeView = detLang === 'es' ? 'orig' : readerLangView;
+    if (headLangBar) {
+      headLangBar.innerHTML = detLang !== 'es' ? buildLangPillsHtml(activeView, detLang, 'data-head-lang-view') : '';
+    }
     if (detLang !== 'es' && activeView !== 'orig' && !item._trReady && !item._trFailed && translatingItemId !== (item.id || item.title)) {
       translateArticleInPlace(item, activeView, false);
     }
@@ -1050,7 +1087,9 @@
         ${media.map((m, idx) => {
           const rm = RIGHTS_META[m.rights] || RIGHTS_META.read_only;
           const isPicked = chosenUrls.has(m.url);
-          const capText = m.caption || m.name || 'Sin epígrafe en la nota';
+          const rawCap = m.caption || m.name || 'Sin epígrafe en la nota';
+          const trCap = (activeView !== 'orig' && item._trCaptions && item._trCaptions[m.url]) ? item._trCaptions[m.url] : '';
+          const capText = trCap || rawCap;
           const hostText = m.originHost || getHostFromUrl(m.url) || '';
           return `<div class="media-tile ${isPicked ? 'picked' : ''}" title="${esc(capText)}">
             ${m.kind === 'video'
@@ -1204,7 +1243,7 @@
     const media = getItemMediaList(item);
     if (zoomMediaIdx >= media.length) zoomMediaIdx = Math.max(0, media.length - 1);
     const curMedia = media[zoomMediaIdx] || null;
-    const detLang = item.origin === 'vault' ? 'es' : detectLang(`${item.title || ''} ${cleanPromoText(item.summary || '')}`);
+    const detLang = detectItemLang(item);
     const activeView = detLang === 'es' ? 'orig' : readerLangView;
 
     if (detLang !== 'es' && activeView !== 'orig' && !item._trReady && !item._trFailed && translatingItemId !== (item.id || item.title)) {
@@ -1264,7 +1303,9 @@
     rBadge.textContent = rm.label;
 
     const rNote = document.getElementById('zoomRightsNote');
-    const curCaption = curMedia ? (curMedia.caption || curMedia.name || 'Sin epígrafe en la nota') : '';
+    const rawCurCap = curMedia ? (curMedia.caption || curMedia.name || 'Sin epígrafe en la nota') : '';
+    const trCurCap = (curMedia && activeView !== 'orig' && item._trCaptions && item._trCaptions[curMedia.url]) ? item._trCaptions[curMedia.url] : '';
+    const curCaption = trCurCap ? (activeView === 'bi' ? `${trCurCap} (${rawCurCap})` : trCurCap) : rawCurCap;
     const curHost = curMedia ? (curMedia.originHost || getHostFromUrl(curMedia.url) || '') : '';
     const openImgLink = curMedia?.url ? ` · <a href="${esc(curMedia.url)}" target="_blank" rel="noopener noreferrer" style="color:var(--sand);font-weight:700;">Ver archivo ↗</a>` : '';
     let rightsExplain = '';
@@ -1502,7 +1543,7 @@
   function renderNoteViewModalBody() {
     if (!activeNoteModalCtx?.note) return;
     const rich = activeNoteModalCtx.note;
-    const detLang = rich.lang || detectLang(`${rich.titleOriginal || rich.title || ''} ${rich.quoteOriginal || rich.quote || ''}`);
+    const detLang = detectItemLang(rich);
     const activeView = detLang === 'es' ? 'orig' : noteModalLangView;
 
     if (detLang !== 'es' && activeView !== 'orig' && !rich._trReady && !rich._trFailed && translatingItemId !== (rich.id || rich.title)) {
@@ -2006,7 +2047,7 @@
       inspOpenNoteCtx.note = rich;
       const selIdx = prog.bloques.findIndex(b => b.id === selectedBlockId);
       const selNum = String((selIdx >= 0 ? selIdx : 0) + 1).padStart(2, '0');
-      const detLang = rich.lang || detectLang(`${rich.titleOriginal || rich.title || ''} ${rich.quoteOriginal || rich.quote || ''}`);
+      const detLang = detectItemLang(rich);
       const activeView = detLang === 'es' ? 'orig' : noteModalLangView;
 
       if (detLang !== 'es' && activeView !== 'orig' && !rich._trReady && !rich._trFailed && translatingItemId !== (rich.id || rich.title)) {
@@ -2743,6 +2784,12 @@
       }
     });
     document.getElementById('btnOpenZoom').addEventListener('click', () => openZoomOverlay('read', 0));
+    document.getElementById('readerHeadLangBar')?.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-head-lang-view]');
+      if (!b) return;
+      const it = filteredItems.find(x => x.id === selectedItemId);
+      if (it) translateArticleInPlace(it, b.dataset.headLangView, false);
+    });
     document.getElementById('btnSaveToggle').addEventListener('click', () => {
       if (!selectedItemId) return;
       const it = filteredItems.find(x => x.id === selectedItemId);
