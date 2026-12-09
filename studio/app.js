@@ -442,7 +442,19 @@
   let currentRightMedia = null;
   let currentCenterMedia = null;
   let currentGuestCard = null;
-  let currentBgLoop = 'loops/sol_rambla_pajaros.mp4';
+  let currentBgLoop = 'loops/ventana_mar_sol.mp4';
+
+  // Ari animada sobre ventanal vivo (100% local en navegador)
+  let ariHostActive = false;
+  let ariPuntoClaveActive = false;
+  let ariVoicePose = 'pausa'; // pausa | hablando
+  let ariVoiceLevel = 0;
+  let ariMicActive = false;
+  let ariMicStream = null;
+  let ariMicCtx = null;
+  let ariMicRaf = 0;
+  let ariLastSpeakMs = 0;
+  let ariDemoTimer = null;
 
   // Aire timer & Marcadores K
   let recTimerRunning = false;
@@ -2212,6 +2224,7 @@
     document.querySelectorAll('.cam-mode-btn').forEach(btn => {
       btn.classList.toggle('btn-coral', btn.dataset.cam === activeCamMode);
     });
+    syncAriControlsUI();
 
     renderCabinContextColumn();
     scaleIframeInside(document.getElementById('cabinMonitorWrap'));
@@ -2378,6 +2391,11 @@
       centerMedia: currentCenterMedia,
       rightMedia: currentRightMedia,
       notaCard: currentGuestCard,
+      ariHost: {
+        active: ariHostActive,
+        pose: ariPuntoClaveActive ? 'punto' : ariVoicePose,
+        level: ariVoiceLevel
+      },
       bumper: activeBumper ? { active: true, slot: 'SEPARADOR', title: b?.titulo || 'Whimsy POV', subtitle: prog.palabraRectora } : { active: false },
       ...overrides
     };
@@ -2386,6 +2404,161 @@
       localStorage.setItem(LIVE_KEY, JSON.stringify(payload));
       if (busV10) busV10.postMessage({ type: 'OBS_STATE', payload });
     } catch {}
+  }
+
+  function pushAriFast() {
+    if (!busV10) return;
+    try {
+      busV10.postMessage({
+        type: 'OBS_ARI_STATE',
+        active: ariHostActive,
+        pose: ariPuntoClaveActive ? 'punto' : ariVoicePose,
+        level: ariVoiceLevel
+      });
+    } catch {}
+  }
+
+  function syncAriControlsUI() {
+    const tBtn = document.getElementById('btnToggleAriHost');
+    const pBtn = document.getElementById('btnAriPuntoClave');
+    const mBtn = document.getElementById('btnAriLiveMic');
+    const lSel = document.getElementById('cabinBgLoopSelect');
+    if (tBtn) {
+      tBtn.textContent = ariHostActive ? '🎭 Ari ON' : '🎭 Ari OFF';
+      tBtn.classList.toggle('btn-coral', ariHostActive);
+    }
+    if (pBtn) {
+      pBtn.classList.toggle('btn-sage', ariPuntoClaveActive);
+      pBtn.classList.toggle('active', ariPuntoClaveActive);
+    }
+    if (mBtn) {
+      mBtn.textContent = ariMicActive ? '🎙️ Shure ACTIVO' : '🎙️ Voz viva (Shure)';
+      mBtn.classList.toggle('mic-recording', ariMicActive);
+    }
+    if (lSel && currentBgLoop) lSel.value = currentBgLoop;
+  }
+
+  function stopAriMic() {
+    if (ariMicRaf) { cancelAnimationFrame(ariMicRaf); ariMicRaf = 0; }
+    if (ariMicStream) {
+      try { ariMicStream.getTracks().forEach(t => t.stop()); } catch {}
+      ariMicStream = null;
+    }
+    if (ariMicCtx) {
+      try { ariMicCtx.close(); } catch {}
+      ariMicCtx = null;
+    }
+    ariMicActive = false;
+    ariVoicePose = 'pausa';
+    ariVoiceLevel = 0;
+    syncAriControlsUI();
+    pushAriFast();
+  }
+
+  async function toggleAriMic() {
+    if (ariMicActive) {
+      stopAriMic();
+      toast('🎙️ Detección de voz detenida');
+      return;
+    }
+    if (!navigator.mediaDevices?.getUserMedia) {
+      toast('Este navegador no permite capturar micrófono');
+      return;
+    }
+    try {
+      ariMicStream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: false }
+      });
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      ariMicCtx = new Ctx();
+      const src = ariMicCtx.createMediaStreamSource(ariMicStream);
+      const analyser = ariMicCtx.createAnalyser();
+      analyser.fftSize = 256;
+      src.connect(analyser);
+      const buf = new Uint8Array(analyser.frequencyBinCount);
+
+      ariMicActive = true;
+      if (!ariHostActive) {
+        ariHostActive = true;
+        if (activeCamMode === 'cine-16x9') activeCamMode = 'loop';
+        pushToObs();
+      }
+      syncAriControlsUI();
+      toast('🎙️ Shure activo: hablá y Ari reacciona en vivo (solo local)');
+
+      let lastPush = 0;
+      const tick = (now) => {
+        if (!ariMicActive) return;
+        analyser.getByteTimeDomainData(buf);
+        let sum = 0;
+        for (let i = 0; i < buf.length; i++) {
+          const v = (buf[i] - 128) / 128;
+          sum += v * v;
+        }
+        const rms = Math.sqrt(sum / buf.length);
+        const normLevel = Math.min(1, Math.max(0, (rms - 0.014) * 6.5));
+        if (rms > 0.022) ariLastSpeakMs = now;
+        const nextPose = (now - ariLastSpeakMs < 190) ? 'hablando' : 'pausa';
+        if (nextPose !== ariVoicePose || Math.abs(normLevel - ariVoiceLevel) > 0.06 || (now - lastPush > 75)) {
+          ariVoicePose = nextPose;
+          ariVoiceLevel = normLevel;
+          lastPush = now;
+          pushAriFast();
+        }
+        ariMicRaf = requestAnimationFrame(tick);
+      };
+      ariMicRaf = requestAnimationFrame(tick);
+    } catch {
+      stopAriMic();
+      toast('Habilitá el permiso del micrófono en Chrome para usar Voz viva');
+    }
+  }
+
+  function runAriSixSecDemo() {
+    if (ariDemoTimer) {
+      clearInterval(ariDemoTimer);
+      ariDemoTimer = null;
+    }
+    if (ariMicActive) stopAriMic();
+    ariHostActive = true;
+    ariPuntoClaveActive = false;
+    ariVoicePose = 'pausa';
+    ariVoiceLevel = 0;
+    if (activeCamMode === 'cine-16x9' || activeCamMode === 'nota') activeCamMode = 'loop';
+    if (!currentBgLoop) currentBgLoop = 'loops/ventana_mar_sol.mp4';
+    currentCenterMedia = null;
+    renderCabina();
+    pushToObs();
+    toast('▶ Probando 6s: Ari animada hablando sobre tu ventanal vivo');
+
+    const start = performance.now();
+    ariDemoTimer = setInterval(() => {
+      const elapsed = performance.now() - start;
+      if (elapsed >= 6200) {
+        clearInterval(ariDemoTimer);
+        ariDemoTimer = null;
+        ariPuntoClaveActive = false;
+        ariVoicePose = 'pausa';
+        ariVoiceLevel = 0;
+        syncAriControlsUI();
+        pushToObs();
+        return;
+      }
+      if (elapsed > 2600 && elapsed < 4400) {
+        ariPuntoClaveActive = true;
+        ariVoicePose = 'punto';
+        ariVoiceLevel = 0.55;
+      } else {
+        ariPuntoClaveActive = false;
+        // Cadencia natural de sílabas y micro-pausa al hablar
+        const step = Math.floor(elapsed / 160);
+        const speaking = (elapsed < 2600 || elapsed >= 4400) && (step % 5 !== 4);
+        ariVoicePose = speaking ? 'hablando' : 'pausa';
+        ariVoiceLevel = speaking ? (0.35 + 0.45 * Math.abs(Math.sin(elapsed / 110))) : 0;
+      }
+      syncAriControlsUI();
+      pushAriFast();
+    }, 85);
   }
 
   function scaleIframeInside(wrap) {
@@ -3645,6 +3818,37 @@
       pushToObs();
     });
 
+    document.getElementById('btnToggleAriHost')?.addEventListener('click', () => {
+      if (ariDemoTimer) { clearInterval(ariDemoTimer); ariDemoTimer = null; }
+      ariHostActive = !ariHostActive;
+      if (!ariHostActive) ariPuntoClaveActive = false;
+      syncAriControlsUI();
+      pushToObs();
+    });
+
+    document.getElementById('btnAriPuntoClave')?.addEventListener('click', () => {
+      ariPuntoClaveActive = !ariPuntoClaveActive;
+      if (ariPuntoClaveActive && !ariHostActive) ariHostActive = true;
+      syncAriControlsUI();
+      pushToObs();
+    });
+
+    document.getElementById('btnAriLiveMic')?.addEventListener('click', () => {
+      toggleAriMic();
+    });
+
+    document.getElementById('btnAriDemoSpeak')?.addEventListener('click', () => {
+      runAriSixSecDemo();
+    });
+
+    document.getElementById('cabinBgLoopSelect')?.addEventListener('change', (e) => {
+      currentBgLoop = e.target.value || 'loops/ventana_mar_sol.mp4';
+      currentCenterMedia = null;
+      if (activeCamMode === 'obs-alpha' || activeCamMode === 'cine-16x9') activeCamMode = 'loop';
+      renderCabina();
+      pushToObs();
+    });
+
     document.getElementById('btnDeckPlay').addEventListener('click', () => AudioEngine.togglePlayPause());
     document.getElementById('btnDeckDuck').addEventListener('click', () => AudioEngine.toggleDuck());
     document.getElementById('btnDeckFade').addEventListener('click', () => AudioEngine.fadeStop(3.0));
@@ -3961,6 +4165,17 @@
         else triggerNotaAlMargen();
       } else if (e.key.toLowerCase() === 'w') {
         e.preventDefault(); triggerWindowInterlude();
+      } else if (e.key.toLowerCase() === 'a') {
+        e.preventDefault();
+        if (ariDemoTimer) { clearInterval(ariDemoTimer); ariDemoTimer = null; }
+        ariHostActive = !ariHostActive;
+        if (!ariHostActive) ariPuntoClaveActive = false;
+        syncAriControlsUI(); pushToObs();
+      } else if (e.key.toLowerCase() === 'g') {
+        e.preventDefault();
+        ariPuntoClaveActive = !ariPuntoClaveActive;
+        if (ariPuntoClaveActive && !ariHostActive) ariHostActive = true;
+        syncAriControlsUI(); pushToObs();
       } else if (e.key.toLowerCase() === 'k') {
         e.preventDefault(); markClipK();
       } else if (e.key.toLowerCase() === 'c') {
