@@ -52,8 +52,8 @@
     if (it.origin === 'vault' || it.feedId === 'minutaw') return SOURCE_ROLE_META.archivo_propio;
     if (it.sourceRole && SOURCE_ROLE_META[it.sourceRole]) return SOURCE_ROLE_META[it.sourceRole];
     const fid = (it.feedId || '').toLowerCase();
-    if (['quanta', 'nautilus', 'sobreciencia-uy', 'nexciencia-uba', 'smithsonian-smart'].includes(fid)) return SOURCE_ROLE_META.investigacion;
-    if (['colossal', 'hyperallergic', 'mubi', 'smithsonian-arts'].includes(fid)) return SOURCE_ROLE_META.caso_visual;
+    if (['quanta', 'nautilus', 'sobreciencia-uy', 'nexciencia-uba', 'smithsonian-smart', 'nature', 'nature-neuro', 'nature-humbehav', 'elife', 'neuroscience-news', 'knowable'].includes(fid)) return SOURCE_ROLE_META.investigacion;
+    if (['colossal', 'hyperallergic', 'mubi', 'smithsonian-arts', 'fad', 'artnet', 'artnews'].includes(fid)) return SOURCE_ROLE_META.caso_visual;
     if (['pdr', 'vam', 'bhl', 'thetorah', 'marginalia-rev'].includes(fid)) return SOURCE_ROLE_META.archivo;
     if (['marginalian', 'aeon', 'emergence', 'elpais-cultura', 'eternacadencia', 'openculture'].includes(fid)) return SOURCE_ROLE_META.ensayo_colega;
     return SOURCE_ROLE_META.evidencia;
@@ -198,10 +198,12 @@
   }
 
   const EN_FEED_IDS = new Set([
-    'colossal', 'pdr', 'quanta', 'smithsonian-smart', 'smithsonian-arts',
-    'hyperallergic', 'aeon', 'openculture', 'nautilus', 'vam', 'bhl',
-    'emergence', 'thetorah', 'marginalia-rev', 'creativecommons',
-    'mit-medialab', 'restofworld', 'mit-tech', 'mubi', 'marginalian', 'sapiens'
+    'colossal', 'fad', 'artnet', 'artnews', 'pdr', 'nature', 'nature-neuro',
+    'nature-humbehav', 'elife', 'neuroscience-news', 'knowable', 'quanta',
+    'smithsonian-smart', 'smithsonian-arts', 'hyperallergic', 'aeon',
+    'openculture', 'nautilus', 'vam', 'bhl', 'thetorah', 'marginalia-rev',
+    'creativecommons', 'mit-medialab', 'restofworld', 'mit-tech', 'mubi',
+    'marginalian', 'sapiens'
   ]);
   const ES_FEED_IDS = new Set([
     'minutaw', 'conversation-es', 'elpais-cultura', 'sobreciencia-uy',
