@@ -10,11 +10,11 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="studio/studio.css?v=20261209b">
-  <script src="studio/vault.js?v=20261209b" defer></script>
-  <script src="studio/audio-engine.js?v=20261209b" defer></script>
-  <script src="studio/editorial.js?v=20261209b" defer></script>
-  <script src="studio/app.js?v=20261209b" defer></script>
+  <link rel="stylesheet" href="studio/studio.css?v=20261209c">
+  <script src="studio/vault.js?v=20261209c" defer></script>
+  <script src="studio/audio-engine.js?v=20261209c" defer></script>
+  <script src="studio/editorial.js?v=20261209c" defer></script>
+  <script src="studio/app.js?v=20261209c" defer></script>
 </head>
 <body class="notranslate" translate="no">
   <!-- TOPBAR UNIFICADA (48px) -->
@@ -218,7 +218,7 @@
             </div>
           </div>
           <div class="cabin-monitor-wrap" id="cabinMonitorWrap">
-            <iframe id="cabinMonitorIframe" src="obs-salida.html?preview=1&v=20261209b"></iframe>
+            <iframe id="cabinMonitorIframe" src="obs-salida.html?preview=1&v=20261209c"></iframe>
             <div id="ghost9x16Guide" class="ghost-9x16-guide on"></div>
           </div>
           <div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:6px;">
@@ -229,24 +229,16 @@
             <button type="button" class="btn btn-sm cam-mode-btn" data-cam="nota">Tarjeta Nota</button>
             <button type="button" id="btnToggleBumper" class="btn btn-sm">Placa ON/OFF</button>
           </div>
-          <div style="margin-top:6px;padding-top:6px;border-top:1px solid var(--border);display:flex;flex-direction:column;gap:4px;">
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
-              <span style="font-size:0.62rem;font-weight:800;letter-spacing:0.05em;color:var(--sand);">ARI ANIMADA + VENTANAL VIVO</span>
-              <select id="cabinBgLoopSelect" class="tb-select" title="Elegir vista real del ventanal detrás de Ari" style="font-size:0.64rem;max-width:158px;">
-                <option value="loops/ventana_mar_sol.mp4">☀️ Ventana mar con sol</option>
-                <option value="loops/ventana_mar_nublado.mp4">☁️ Ventana mar nublado</option>
-                <option value="loops/teloleo_lluvia_tejas.mp4">🌧️ Lluvia sobre tejas</option>
-                <option value="loops/teloleo_olas_orilla.mp4">🌊 Olas en la orilla</option>
-                <option value="loops/sol_rambla_pajaros.mp4">🕊️ Rambla PDE y pájaros</option>
-                <option value="loops/sol_muralla_mar_pde.mp4">🧱 Muralla y mar PDE</option>
-              </select>
-            </div>
-            <div style="display:flex;gap:4px;flex-wrap:wrap;">
-              <button type="button" id="btnToggleAriHost" class="btn btn-sm" title="Tecla A: encender o apagar Ari sobre el ventanal">🎭 Ari OFF</button>
-              <button type="button" id="btnAriPuntoClave" class="btn btn-sm" title="Tecla G: gesto dedo arriba + uñas blanco lechoso">☝️ Punto clave</button>
-              <button type="button" id="btnAriLiveMic" class="btn btn-sm" title="Reacciona en vivo a tu voz real en el Shure MV51">🎙️ Voz viva (Shure)</button>
-              <button type="button" id="btnAriDemoSpeak" class="btn btn-sand btn-sm" title="Prueba automática de 6s hablando sobre el mar">▶ Probar 6s</button>
-            </div>
+          <div style="margin-top:6px;padding-top:6px;border-top:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:6px;">
+            <span style="font-size:0.62rem;font-weight:800;letter-spacing:0.05em;color:var(--sand);">VENTANAL VIVO (PUNTA DEL ESTE)</span>
+            <select id="cabinBgLoopSelect" class="tb-select" title="Elegir vista real del ventanal en el centro 9:16" style="font-size:0.64rem;max-width:168px;">
+              <option value="loops/ventana_mar_sol.mp4">☀️ Ventana mar con sol</option>
+              <option value="loops/ventana_mar_nublado.mp4">☁️ Ventana mar nublado</option>
+              <option value="loops/teloleo_lluvia_tejas.mp4">🌧️ Lluvia sobre tejas</option>
+              <option value="loops/teloleo_olas_orilla.mp4">🌊 Olas en la orilla</option>
+              <option value="loops/sol_rambla_pajaros.mp4">🕊️ Rambla PDE y pájaros</option>
+              <option value="loops/sol_muralla_mar_pde.mp4">🧱 Muralla y mar PDE</option>
+            </select>
           </div>
         </div>
 
@@ -326,7 +318,7 @@
         </div>
         <div id="cabinContextList" class="context-media-list"></div>
         <div class="cabin-panel" style="gap:4px;">
-          <span class="label-xs" style="margin:0;">Atajos: Espacio · A Ari · G Punto clave · D Duck · F Fade · N Next · P Nota · W Ventana · K Clip · F1–F6 · Esc</span>
+          <span class="label-xs" style="margin:0;">Atajos: Espacio · D Duck · F Fade · N Next · P Nota · W Ventana · K Clip · F1–F6 · Esc</span>
         </div>
       </div>
     </section>
