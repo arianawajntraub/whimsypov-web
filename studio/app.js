@@ -630,6 +630,38 @@
     };
   }
 
+  function unlockMediaAsCriticalQuote(url, mediaObj = null) {
+    if (!url) return null;
+    state.rightsOverrides[url] = { ...(state.rightsOverrides[url] || {}), rights: 'critical_quote' };
+    for (const m of state.chosenMedia || []) {
+      if (m.url === url) m.rights = 'critical_quote';
+    }
+    const prog = getActiveProgram();
+    for (const blk of prog?.bloques || []) {
+      for (const m of blk.medios || []) {
+        if (m.url === url) m.rights = 'critical_quote';
+      }
+    }
+    for (const n of state.chosenNotes || []) {
+      for (const m of n.images || []) {
+        if (m.url === url) m.rights = 'critical_quote';
+      }
+    }
+    if (mediaObj) mediaObj.rights = 'critical_quote';
+    saveState('🟡 Habilitada como cita crítica con crédito');
+    renderReaderPane();
+    renderRadarList();
+    if (currentMode === 'mesa') {
+      renderBankAndGateras();
+      renderBlocksList();
+      renderRhythmAndBadges();
+    }
+    if (currentMode === 'cabina') {
+      renderCabinContextColumn();
+    }
+    return mediaObj;
+  }
+
   // ==========================================================
   // BOOTSTRAP E INICIALIZACIÓN
   // ==========================================================
@@ -1892,9 +1924,11 @@
                 <span class="r-badge ${rm.cls}">${rm.short}</span>
               </div>
             </div>
-            <div style="display:flex;justify-content:space-between;gap:4px;">
-              <button type="button" class="btn btn-sm btn-sage" data-inject-media="${idx}">📺 A Bloque #${selNum}</button>
-              <button type="button" class="btn btn-sm btn-ghost" data-del-media="${idx}" title="Quitar">✕</button>
+            ${!rm.canAir ? `<button type="button" class="btn btn-sm btn-sand" data-bank-unlock-media="${idx}" title="Habilitar con crédito para proyectar al aire">🟡 Habilitar cita c/crédito</button>` : ''}
+            <div style="display:flex;flex-wrap:wrap;gap:4px;align-items:center;">
+              <button type="button" class="btn btn-sm btn-coral" data-bank-fire-media="${idx}:center" title="Sumar al bloque #${selNum} y poner en Centro 9:16" ${!rm.canAir ? 'disabled' : ''}>🎯 Al centro</button>
+              <button type="button" class="btn btn-sm btn-sage" data-bank-fire-media="${idx}:right" title="Sumar al bloque #${selNum} en Ala derecha" ${!rm.canAir ? 'disabled' : ''}>Ala der.</button>
+              <button type="button" class="btn btn-sm btn-ghost" data-del-media="${idx}" title="Quitar" style="margin-left:auto;">✕</button>
             </div>
           </div>`;
         }).join('');
@@ -2020,6 +2054,7 @@
               </div>
             </div>
             <div style="display:flex;align-items:center;gap:5px;flex-shrink:0;flex-wrap:wrap;">
+              ${!rm.canAir ? `<button type="button" class="btn btn-sm btn-sand" data-block-unlock-media="${esc(b.id)}:${mi}" title="Marcar como cita crítica con crédito y habilitar para aire">🟡 Habilitar cita</button>` : ''}
               <button type="button" class="btn btn-sm btn-coral" data-show-bmedia="${esc(b.id)}:${mi}" title="Proyectar esta imagen ahora en el monitor 16:9">📺 Ver</button>
               <label style="font-size:0.65rem;display:flex;align-items:center;gap:3px;cursor:pointer;" title="Protegido sin filtros ni recortes">
                 <input type="checkbox" data-media-nd="${esc(b.id)}:${mi}" ${m.noDerivatives ? 'checked' : ''}> Sin recorte
@@ -2118,7 +2153,7 @@
     }).join('');
   }
 
-  function renderInspector() {
+  function renderInspector(skipAutoPush = false) {
     const el = document.getElementById('inspectorContent');
     if (!el) return;
     const prog = getActiveProgram();
@@ -2169,7 +2204,7 @@
         </div>
       `;
       requestAnimationFrame(() => scaleIframeInside(document.getElementById('inspPreviewWrap')));
-      pushToObsFromBlock(selB);
+      if (!skipAutoPush) pushToObsFromBlock(selB);
     } else if (inspTab === 'note') {
       if (!inspOpenNoteCtx?.note) {
         el.innerHTML = '<div class="muted-note" style="padding:14px;">Tocá <strong>👁️ Ver</strong> en cualquier tarjeta de la izquierda (<em>En Mesa</em> o <em>Archivo</em>) para leer la nota completa acá al costado mientras escribís o dictás tu guion en el centro.</div>';
@@ -2355,40 +2390,66 @@
     const el = document.getElementById('cabinContextList');
     if (!el) return;
 
+    const chosenCntEl = document.getElementById('cabChosenCnt');
+    if (chosenCntEl) chosenCntEl.textContent = String((state.chosenMedia || []).length);
+
     document.querySelectorAll('[data-cab-tab]').forEach(t => {
       t.classList.toggle('active', t.dataset.cabTab === cabinTab);
     });
 
+    const centerBannerHtml = currentCenterMedia ? `
+      <div class="cabin-panel" style="padding:6px 8px;border-color:var(--coral);background:rgba(204,123,103,0.12);flex-direction:row;align-items:center;justify-content:space-between;gap:6px;">
+        <div style="min-width:0;flex:1;">
+          <div style="font-size:0.6rem;font-weight:800;color:var(--coral);">📺 EN EL CENTRO AHORA</div>
+          <div style="font-size:0.68rem;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(currentCenterMedia.name || 'Media en centro')}</div>
+        </div>
+        <button type="button" class="btn btn-sm" id="btnClearCenterMedia" title="Volver el centro al loop de ventana/cámara">✕ Sacar</button>
+      </div>` : '';
+
+    const renderMediaCard = (m, mi, srcType) => {
+      const rm = RIGHTS_META[m.rights] || RIGHTS_META.read_only;
+      const isAir = (currentRightMedia?.url === m.url) || (currentCenterMedia?.url === m.url);
+      return `<div class="ctx-media-card ${isAir ? 'on-air' : ''}">
+        ${m.kind === 'video'
+          ? `<video src="${esc(m.url)}" muted loop playsinline></video>`
+          : `<img src="${esc(m.url)}" alt="">`}
+        <div style="padding:7px;display:flex;flex-direction:column;gap:5px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:4px;">
+            <span class="r-badge ${rm.cls}">${rm.short}</span>
+            <span style="font-size:0.66rem;color:var(--muted);">${m.noDerivatives ? 'Sin recorte' : ''}</span>
+          </div>
+          <div style="font-size:0.7rem;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(m.name)}</div>
+          ${m.cue ? `<div style="font-size:0.68rem;color:var(--sand);line-height:1.3;">💬 ${esc(m.cue)}</div>` : ''}
+          ${!rm.canAir
+            ? `<button type="button" class="btn btn-sm btn-sand" data-cab-unlock="${esc(srcType)}:${mi}">🟡 Habilitar cita c/crédito (para aire)</button>`
+            : `<div style="display:flex;gap:4px;">
+                <button type="button" class="btn btn-sm btn-coral" style="flex:1;" data-air-media="${esc(srcType)}:${mi}:center">🎯 Al centro</button>
+                <button type="button" class="btn btn-sm" data-air-media="${esc(srcType)}:${mi}:right">Ala der.</button>
+                <button type="button" class="btn btn-sm" data-air-media="${esc(srcType)}:${mi}:cine">Cine</button>
+              </div>`}
+        </div>
+      </div>`;
+    };
+
     if (cabinTab === 'block') {
       const media = curBlk?.medios || [];
       if (!media.length) {
-        el.innerHTML = '<div class="muted-note" style="padding:10px;">Sin fotos/videos en este bloque. Podés proyectar desde Gateras o usar tu cámara OBS 1080p.</div>';
+        el.innerHTML = centerBannerHtml + `<div class="muted-note" style="padding:10px;display:flex;flex-direction:column;gap:8px;">
+          <span>Este bloque todavía no tiene fotos pegadas.</span>
+          ${(state.chosenMedia || []).length ? `<button type="button" class="btn btn-sm btn-coral" data-cab-tab-jump="chosen">🖼️ Abrir mis ${(state.chosenMedia || []).length} fotos elegidas →</button>` : ''}
+        </div>`;
         return;
       }
-      el.innerHTML = media.map((m, mi) => {
-        const rm = RIGHTS_META[m.rights] || RIGHTS_META.read_only;
-        const isAir = (currentRightMedia?.url === m.url) || (currentCenterMedia?.url === m.url);
-        return `<div class="ctx-media-card ${isAir ? 'on-air' : ''}">
-          ${m.kind === 'video'
-            ? `<video src="${esc(m.url)}" muted loop playsinline></video>`
-            : `<img src="${esc(m.url)}" alt="">`}
-          <div style="padding:7px;display:flex;flex-direction:column;gap:5px;">
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:4px;">
-              <span class="r-badge ${rm.cls}">${rm.short}</span>
-              <span style="font-size:0.66rem;color:var(--muted);">${m.noDerivatives ? 'Sin recorte' : ''}</span>
-            </div>
-            <div style="font-size:0.7rem;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(m.name)}</div>
-            ${m.cue ? `<div style="font-size:0.68rem;color:var(--sand);line-height:1.3;">💬 ${esc(m.cue)}</div>` : ''}
-            <div style="display:flex;gap:4px;">
-              <button type="button" class="btn btn-sm btn-coral" style="flex:1;" data-air-media="${mi}:right" ${!rm.canAir ? 'disabled' : ''}>Ala Der.</button>
-              <button type="button" class="btn btn-sm" data-air-media="${mi}:center" ${!rm.canAir ? 'disabled' : ''}>9:16</button>
-              <button type="button" class="btn btn-sm" data-air-media="${mi}:cine" ${!rm.canAir ? 'disabled' : ''}>Cine</button>
-            </div>
-          </div>
-        </div>`;
-      }).join('');
+      el.innerHTML = centerBannerHtml + media.map((m, mi) => renderMediaCard(m, mi, 'block')).join('');
+    } else if (cabinTab === 'chosen') {
+      const chosen = state.chosenMedia || [];
+      if (!chosen.length) {
+        el.innerHTML = centerBannerHtml + '<div class="muted-note" style="padding:10px;">Todavía no elegiste fotos desde Pre-Pro (tocá <strong>+ Elegir</strong> sobre cualquier foto).</div>';
+        return;
+      }
+      el.innerHTML = centerBannerHtml + chosen.map((m, mi) => renderMediaCard(m, mi, 'chosen')).join('');
     } else {
-      el.innerHTML = state.gateras.length
+      el.innerHTML = centerBannerHtml + (state.gateras.length
         ? state.gateras.map((g, gi) => (
           `<div class="cabin-panel">
             <div style="font-size:0.74rem;font-weight:800;">${esc(g.title)}</div>
@@ -2396,7 +2457,7 @@
             <button type="button" class="btn btn-sand btn-sm" data-launch-gatera="${gi}">🚀 Mandar al aire ahora</button>
           </div>`
         )).join('')
-        : '<div class="muted-note" style="padding:10px;">No tenés notas cargadas en Gateras (Plan B).</div>';
+        : '<div class="muted-note" style="padding:10px;">No tenés notas cargadas en Gateras (Plan B).</div>');
     }
   }
 
@@ -2451,7 +2512,9 @@
     }
     if (inspTab !== 'preview') {
       inspTab = 'preview';
-      renderInspector();
+      renderInspector(true);
+    } else {
+      requestAnimationFrame(() => scaleIframeInside(document.getElementById('inspPreviewWrap')));
     }
     const prog = getActiveProgram();
     pushToObs({
@@ -3393,6 +3456,17 @@
         if (m) previewMediaItem(m, blk);
         return;
       }
+      const blkUnlockBtn = e.target.closest('[data-block-unlock-media]');
+      if (blkUnlockBtn) {
+        const [bid, mi] = blkUnlockBtn.dataset.blockUnlockMedia.split(':');
+        const blk = prog.bloques.find(b => b.id === bid);
+        const m = blk?.medios?.[Number(mi)];
+        if (m) {
+          unlockMediaAsCriticalQuote(m.url, m);
+          previewMediaItem(m, blk);
+        }
+        return;
+      }
       const trBlkBtn = e.target.closest('[data-translate-block]');
       if (trBlkBtn) {
         const blk = prog.bloques.find(b => b.id === trBlkBtn.dataset.translateBlock);
@@ -3429,6 +3503,37 @@
           blk.guion = blk.guionOriginal;
           saveState('↩ Original restaurado');
           renderMesa();
+        }
+        return;
+      }
+      const bankUnlockBtn = e.target.closest('[data-bank-unlock-media]');
+      if (bankUnlockBtn) {
+        const med = state.chosenMedia[Number(bankUnlockBtn.dataset.bankUnlockMedia)];
+        if (med) unlockMediaAsCriticalQuote(med.url, med);
+        return;
+      }
+      const bankFireBtn = e.target.closest('[data-bank-fire-media]');
+      if (bankFireBtn) {
+        const [idxStr, zone] = bankFireBtn.dataset.bankFireMedia.split(':');
+        const med = state.chosenMedia[Number(idxStr)];
+        const blk = prog.bloques.find(b => b.id === selectedBlockId) || prog.bloques[0];
+        if (med && blk) {
+          if (!RIGHTS_META[med.rights]?.canAir) {
+            toast('🟡 Primero tocá «Habilitar cita c/crédito» para poder proyectarla');
+            return;
+          }
+          blk.medios = blk.medios || [];
+          let targetMed = blk.medios.find(x => x.url === med.url);
+          if (!targetMed) {
+            targetMed = { ...med, target: zone || 'center' };
+            blk.medios.push(targetMed);
+          } else {
+            targetMed.target = zone || 'center';
+          }
+          saveState();
+          renderBlocksList();
+          renderRhythmAndBadges();
+          previewMediaItem(targetMed, blk);
         }
         return;
       }
@@ -3874,16 +3979,42 @@
     document.getElementById('cabinContextList').addEventListener('click', (e) => {
       const prog = getActiveProgram();
       const blk = prog.bloques[cabinBlockIdx];
+      if (e.target.id === 'btnClearCenterMedia') {
+        currentCenterMedia = null;
+        if (activeCamMode === 'cine-16x9' || activeCamMode === 'split') activeCamMode = 'loop';
+        renderCabina();
+        pushToObs();
+        toast('✓ Centro liberado (volvió al loop)');
+        return;
+      }
+      const jumpBtn = e.target.closest('[data-cab-tab-jump]');
+      if (jumpBtn) {
+        cabinTab = jumpBtn.dataset.cabTabJump || 'chosen';
+        renderCabinContextColumn();
+        return;
+      }
+      const unlockCabBtn = e.target.closest('[data-cab-unlock]');
+      if (unlockCabBtn) {
+        const [srcType, miStr] = unlockCabBtn.dataset.cabUnlock.split(':');
+        const srcList = srcType === 'chosen' ? (state.chosenMedia || []) : (blk?.medios || []);
+        const m = srcList[Number(miStr)];
+        if (m) unlockMediaAsCriticalQuote(m.url, m);
+        return;
+      }
       const airBtn = e.target.closest('[data-air-media]');
-      if (airBtn && blk) {
-        const [miStr, zone] = airBtn.dataset.airMedia.split(':');
-        const m = blk.medios?.[Number(miStr)];
-        if (!m || !RIGHTS_META[m.rights]?.canAir) return toast('🔴 Bloqueado por derechos.');
+      if (airBtn) {
+        const parts = airBtn.dataset.airMedia.split(':');
+        const srcType = parts.length === 3 ? parts[0] : 'block';
+        const miStr = parts.length === 3 ? parts[1] : parts[0];
+        const zone = parts.length === 3 ? parts[2] : parts[1];
+        const srcList = srcType === 'chosen' ? (state.chosenMedia || []) : (blk?.medios || []);
+        const m = srcList[Number(miStr)];
+        if (!m || !RIGHTS_META[m.rights]?.canAir) return toast('🟡 Primero tocá «Habilitar cita c/crédito» para proyectarla');
         if (zone === 'right') {
           currentRightMedia = m;
         } else if (zone === 'center') {
           currentCenterMedia = m;
-          activeCamMode = 'split';
+          activeCamMode = (activeCamMode === 'obs-alpha' || activeCamMode === 'split') ? 'split' : 'loop';
         } else if (zone === 'cine') {
           currentCenterMedia = m;
           activeCamMode = 'cine-16x9';
@@ -3892,8 +4023,9 @@
         activeBumper = false;
         renderCabina();
         const cueLine = (m.cue || '').trim();
-        pushToObs({ headline: m.name, fact: cueLine || m.credit || blk.titulo });
+        pushToObs({ headline: m.name, fact: cueLine || m.credit || blk?.titulo || '' });
         if (cueLine) toast(`📺 Al aire · 💬 ${cueLine}`);
+        else toast(zone === 'center' ? '🎯 Foto puesta en el centro 9:16' : (zone === 'cine' ? '🎬 Foto en pantalla completa' : '📺 Foto en ala derecha'));
         return;
       }
       const gatBtn = e.target.closest('[data-launch-gatera]');
