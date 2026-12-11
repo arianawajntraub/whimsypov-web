@@ -333,6 +333,20 @@ button, input, select, textarea {
   grid-template-columns: 44px 368px minmax(0, 1fr);
 }
 
+.mode1-grid.reader-focus {
+  grid-template-columns: 0px 0px minmax(0, 1fr);
+}
+
+.mode1-grid.reader-focus .rail-pane,
+.mode1-grid.reader-focus .list-pane {
+  display: none;
+}
+
+.mode1-grid.reader-focus .article-paper,
+.mode1-grid.reader-focus .producer-card {
+  max-width: 960px;
+}
+
 .rail-pane {
   border-right: 1px solid var(--border);
   background: var(--bg-deep);
@@ -1878,6 +1892,15 @@ button, input, select, textarea {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.strip-collapse-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
 }
 
 @keyframes pulseMic {

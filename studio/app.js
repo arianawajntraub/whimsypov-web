@@ -481,6 +481,11 @@
   let chaptersRecorded = [];
   let dragBlockId = null;
   let recordingSlot = null;
+  let readerFocusMode = false;
+  let preproStripCollapsed = false;
+  let preproIdeaCollapsed = false;
+  let placaModalCtx = null;
+  let cartVisualTimer = null;
 
   function loadState() {
     try {
@@ -489,6 +494,9 @@
         const parsed = JSON.parse(raw);
         if (parsed && Array.isArray(parsed.programs) && parsed.programs.length) {
           parsed.trackCuration = parsed.trackCuration || { 'A-7': 'top3', 'A-2': 'top3', 'B-4': 'top3', 'B-9': 'cortina' };
+          parsed.readerFontPx = Number(parsed.readerFontPx) || 16;
+          parsed.transitionStyle = parsed.transitionStyle || 'fade';
+          parsed.cartConfig = (parsed.cartConfig && typeof parsed.cartConfig === 'object') ? parsed.cartConfig : {};
           parsed.mutedFeeds = Array.isArray(parsed.mutedFeeds) ? parsed.mutedFeeds : ['ladiaria-cultura'];
           if (!parsed.mutedFeeds.includes('ladiaria-cultura') && parsed._v10CleanedLaDiaria !== true) {
             parsed.mutedFeeds.push('ladiaria-cultura');
@@ -585,7 +593,10 @@
       archivedNotes: [],
       gateras: [], // { id, title, sourceName, summary, url, media }
       rightsOverrides: {}, // mediaKey -> { rights, noDerivatives, credit }
-      trackCuration: { 'A-7': 'top3', 'A-2': 'top3', 'B-4': 'top3', 'B-9': 'cortina' }
+      trackCuration: { 'A-7': 'top3', 'A-2': 'top3', 'B-4': 'top3', 'B-9': 'cortina' },
+      readerFontPx: 16,
+      transitionStyle: 'fade',
+      cartConfig: {}
     };
   }
 
@@ -1142,14 +1153,16 @@
     }
 
     const stripHtml = media.length ? `
-      <div class="media-strip-caption">
-        <span>Fotos y videos de esta nota (${media.length}) — tocá una para agrandar (solo esta nota) o «+ Elegir» para Mesa</span>
-        ${media.length > 3 ? `<div style="display:flex;align-items:center;gap:4px;flex-shrink:0;">
+      <div class="media-strip-caption strip-collapse-row">
+        <button type="button" class="btn btn-sm" data-toggle-prepro="strip" title="Plegar o desplegar la tira de fotos para leer más cómodo">
+          🖼️ Fotos y videos de esta nota (${media.length}) ${preproStripCollapsed ? '▸ Mostrar' : '▾ Plegar'}
+        </button>
+        ${!preproStripCollapsed && media.length > 3 ? `<div style="display:flex;align-items:center;gap:4px;flex-shrink:0;">
           <button type="button" class="btn btn-sm" data-strip-scroll="-360" title="Desplazar tira a la izquierda">‹</button>
           <button type="button" class="btn btn-sm" data-strip-scroll="360" title="Desplazar tira a la derecha">›</button>
         </div>` : ''}
       </div>
-      <div class="media-strip" id="readerMediaStrip">
+      ${preproStripCollapsed ? '' : `<div class="media-strip" id="readerMediaStrip">
         ${media.map((m, idx) => {
           const rm = RIGHTS_META[m.rights] || RIGHTS_META.read_only;
           const isPicked = chosenUrls.has(m.url);
@@ -1175,7 +1188,7 @@
             </div>
           </div>`;
         }).join('')}
-      </div>` : '';
+      </div>`}` : '';
 
     const hilo = item.hiloRojo
       ? `<details>
@@ -1216,7 +1229,9 @@
     const preproBoxHtml = `
       <div class="prepro-idea-box">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
-          <span class="label-xs" style="margin:0;color:var(--sand);">📝 Mi idea / dictado sobre esta nota (viaja con la nota a la Mesa)</span>
+          <button type="button" class="btn btn-sm btn-ghost" data-toggle-prepro="idea" style="padding:2px 4px;font-size:0.7rem;font-weight:800;color:var(--sand);">
+            📝 Mi idea / dictado ${savedUserIdea ? '(cargada) ' : ''}${preproIdeaCollapsed ? '▸ Abrir' : '▾ Plegar'}
+          </button>
           <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
             <button type="button" id="btnDictatePrepro" class="btn btn-sm">🎙️ Dictar</button>
             <button type="button" id="btnSearchInRadar" data-search-kw="${esc(searchKw)}" class="btn btn-sm" title="Buscar notas relacionadas dentro de tu Radar">🔍 En mi Radar</button>
@@ -1224,7 +1239,7 @@
             <a href="https://www.google.com/search?q=${encodeURIComponent(searchKw)}" target="_blank" rel="noopener noreferrer" class="btn btn-sm">Google ↗</a>
           </div>
         </div>
-        <textarea id="preproIdeaInput" class="field" rows="2" placeholder="Escribí o dictá qué te disparó esta nota, con qué la cruzás o qué querés decir al aire...">${esc(savedUserIdea)}</textarea>
+        ${preproIdeaCollapsed ? '' : `<textarea id="preproIdeaInput" class="field" rows="2" placeholder="Escribí o dictá qué te disparó esta nota, con qué la cruzás o qué querés decir al aire...">${esc(savedUserIdea)}</textarea>`}
       </div>
     `;
 
@@ -1258,11 +1273,12 @@
       </div>
     `;
 
+    const fontPx = Math.max(13, Math.min(24, Number(state.readerFontPx) || 16));
     body.innerHTML = `
       ${stripHtml}
       ${preproBoxHtml}
       ${producerCardHtml}
-      <article class="article-paper ${paperDarkTheme ? 'theme-dark' : ''}" id="articleProseRoot" translate="yes">
+      <article class="article-paper ${paperDarkTheme ? 'theme-dark' : ''}" id="articleProseRoot" translate="yes" style="font-size:${fontPx}px;">
         ${langBarHtml}
         <h2>${esc(displayTitle)}</h2>
         ${subTitleOrig}
@@ -2084,11 +2100,16 @@
         </div>
 
         ${isOpen ? `<div class="block-body">
-          <div style="display:grid;grid-template-columns:1fr 120px auto;gap:8px;align-items:end;">
+          <div style="display:grid;grid-template-columns:1fr 110px auto auto;gap:8px;align-items:end;">
             <div><span class="label-xs">Título del bloque</span><input type="text" class="field" data-b-field="titulo" data-bid="${esc(b.id)}" value="${esc(b.titulo)}"></div>
             <div><span class="label-xs">Duración (seg)</span><input type="number" class="field tabular" data-b-field="duracionSeg" data-bid="${esc(b.id)}" value="${Number(b.duracionSeg) || 60}" min="5" step="5"></div>
+            <button type="button" class="btn btn-sm btn-sand" data-edit-placa="${esc(b.id)}" title="Editar placa, título al aire, bajada y foto">🎴 Editar placa</button>
             <button type="button" class="btn btn-sm btn-coral" data-preview-block="${esc(b.id)}">📺 Ver en monitor</button>
           </div>
+          ${b.placa ? `<div class="muted-note" style="padding:5px 8px;border:1px dashed var(--border-strong);border-radius:6px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+            <span>🎴 <strong>Placa lista:</strong> ${esc(b.placa.kicker ? b.placa.kicker + ' · ' : '')}${esc(b.titulo)}${b.placa.subtitle ? ' — ' + esc(b.placa.subtitle) : ''}</span>
+            <button type="button" class="btn btn-sm" data-fire-placa-blk="${esc(b.id)}">📺 Probar placa</button>
+          </div>` : ''}
 
           <div class="block-section-box">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
@@ -2176,7 +2197,7 @@
       };
       el.innerHTML = `
         <div class="preview-16x9-frame" id="inspPreviewWrap">
-          <iframe id="inspPreviewIframe" src="obs-salida.html?preview=1"></iframe>
+          <iframe id="inspPreviewIframe" src="obs-salida.html?preview=1&v=20261210d"></iframe>
         </div>
         <button type="button" class="btn btn-coral btn-sm" id="btnInspPushPreview">Proyectar bloque elegido en previa y OBS</button>
         <div style="border-top:1px solid var(--border);padding-top:10px;display:flex;flex-direction:column;gap:6px;">
@@ -2364,19 +2385,25 @@
 
     // Cartwall F1..F6
     const carts = Editorial.BARRIDA_SCRIPTS;
+    const cartCfgMap = state.cartConfig || {};
     document.getElementById('cartwallGrid').innerHTML = carts.map(c => {
       const saved = curSnap.cartSummary?.[c.slot];
       const locked = c.slot === 'F6' && !prog.modoComercial;
       const isPlaying = curSnap.playingCart === c.slot;
-      return `<button type="button" class="cart-pad ${saved ? 'ready' : ''} ${isPlaying ? 'playing' : ''}" data-play-cart="${c.slot}" ${locked ? 'disabled' : ''} title="${esc(c.text)}">
-        <span style="font-size:0.64rem;font-weight:800;color:${isPlaying ? 'var(--coral)' : 'var(--sand)'};">${c.slot}${saved ? ' · ' + saved.durationSec.toFixed(1) + 's' : ' (sin grabar)'}</span>
-        <span style="font-size:0.68rem;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(c.name)}</span>
+      const cfg = cartCfgMap[c.slot] || {};
+      const dispName = (cfg.customName || '').trim() || c.name;
+      const vBadge = cfg.visualMode === 'bumper' ? ' 🎴' : (cfg.visualMode === 'media' && cfg.mediaUrl ? ' 🖼️' : '');
+      return `<button type="button" class="cart-pad ${saved ? 'ready' : ''} ${isPlaying ? 'playing' : ''}" data-play-cart="${c.slot}" ${locked ? 'disabled' : ''} title="${esc(dispName)}">
+        <span style="font-size:0.64rem;font-weight:800;color:${isPlaying ? 'var(--coral)' : 'var(--sand)'};">${c.slot}${vBadge}${saved ? ' · ' + saved.durationSec.toFixed(1) + 's' : ' (sin grabar)'}</span>
+        <span style="font-size:0.68rem;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(dispName)}</span>
       </button>`;
     }).join('');
 
     document.querySelectorAll('.cam-mode-btn').forEach(btn => {
       btn.classList.toggle('btn-coral', btn.dataset.cam === activeCamMode);
     });
+    const trSel = document.getElementById('cabinTransitionSelect');
+    if (trSel) trSel.value = state.transitionStyle || 'fade';
     const lSel = document.getElementById('cabinBgLoopSelect');
     if (lSel && currentBgLoop) lSel.value = currentBgLoop;
 
@@ -2539,12 +2566,169 @@
     activeCamMode = centerMed?.target === 'cine-16x9' ? 'cine-16x9' : 'loop';
 
     const activeMed = centerMed || rightMed || airMedias[0];
+    const placaMode = b.placa?.mode || '';
+    activeBumper = placaMode === 'bumper';
     pushToObs({
       headline: b.titulo,
-      kicker: `${(prog.palabraRectora || 'WHIMSY').toUpperCase()} · BLOQUE`,
-      fact: (activeMed?.cue || '').trim() || (b.guion || '').split('\n')[0].slice(0, 120),
+      kicker: b.placa?.kicker || `${(prog.palabraRectora || 'WHIMSY').toUpperCase()} · BLOQUE`,
+      fact: b.placa?.subtitle || (activeMed?.cue || '').trim() || (b.guion || '').split('\n')[0].slice(0, 120),
       heroNumber: b.cifraMonumental || '—'
     });
+  }
+
+  function getAllSelectableMedia(sourceNoteItem = null, extraBlk = null) {
+    const seen = new Set();
+    const out = [];
+    const pushM = (m, grp) => {
+      if (!m || !m.url || seen.has(m.url)) return;
+      seen.add(m.url);
+      out.push({ ...m, _group: grp });
+    };
+    if (sourceNoteItem) {
+      const trCaps = sourceNoteItem._trCaptions || {};
+      for (const m of getItemMediaList(sourceNoteItem)) {
+        const cap = (readerLangView !== 'orig' && trCaps[m.url]) ? trCaps[m.url] : m.name;
+        pushM({ ...m, name: cap }, 'Nota actual');
+      }
+    }
+    if (extraBlk && Array.isArray(extraBlk.medios)) {
+      for (const m of extraBlk.medios) pushM(m, 'Bloque');
+    }
+    for (const m of state.chosenMedia || []) pushM(m, 'Elegidas');
+    for (const v of vaultMediaList || []) {
+      if (v.kind === 'image' || v.kind === 'video') {
+        pushM({ id: v.id, url: v.url, vaultId: v.isVault ? v.id : '', kind: v.kind, name: v.name, rights: v.rights || 'own_cc0', credit: v.credit || 'Archivo propio' }, 'Mi Mediateca');
+      }
+    }
+    return out;
+  }
+
+  function updatePlacaMediaPreviewUI() {
+    const sel = document.getElementById('placaMediaSelect');
+    const prev = document.getElementById('placaMediaPreview');
+    const unlockBtn = document.getElementById('btnPlacaUnlockMedia');
+    if (!sel || !prev) return;
+    const url = sel.value;
+    const found = placaModalCtx?.mediaPool?.find(m => m.url === url) || null;
+    if (!found) {
+      prev.innerHTML = '<span class="muted-note">Sin foto específica (sale el logo con placa limpia o tu ventana al mar).</span>';
+      if (unlockBtn) unlockBtn.style.display = 'none';
+      return;
+    }
+    const rm = RIGHTS_META[found.rights] || RIGHTS_META.read_only;
+    if (unlockBtn) unlockBtn.style.display = rm.canAir ? 'none' : 'inline-flex';
+    prev.innerHTML = `<div style="display:flex;align-items:center;gap:8px;padding:5px 8px;border:1px solid var(--border);border-radius:6px;background:var(--bg);">
+      ${found.kind === 'video'
+        ? `<video src="${esc(found.url)}" muted style="width:52px;height:38px;object-fit:cover;border-radius:4px;"></video>`
+        : `<img src="${esc(found.url)}" alt="" style="width:52px;height:38px;object-fit:cover;border-radius:4px;">`}
+      <div style="min-width:0;flex:1;">
+        <div style="font-size:0.7rem;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(found.name)}</div>
+        <span class="r-badge ${rm.cls}">${rm.short}</span>
+      </div>
+    </div>`;
+  }
+
+  function openPlacaModal({ sourceNoteItem = null, editBlockId = null } = {}) {
+    const prog = getActiveProgram();
+    const editIdx = editBlockId ? prog.bloques.findIndex(b => b.id === editBlockId) : -1;
+    const editBlk = editIdx >= 0 ? prog.bloques[editIdx] : null;
+    const mediaPool = getAllSelectableMedia(sourceNoteItem, editBlk);
+    placaModalCtx = { sourceNoteItem, editBlockId, mediaPool };
+
+    const heading = document.getElementById('placaModalHeading');
+    if (heading) heading.textContent = editBlk ? `🎴 Editar Placa · Bloque #${String(editIdx + 1).padStart(2, '0')}` : '🎴 Armar Placa y Bloque para el Aire';
+
+    const ordSel = document.getElementById('placaOrderSelect');
+    const orderOpts = [];
+    if (editBlk) {
+      orderOpts.push(`<option value="keep">Dejar en Bloque #${String(editIdx + 1).padStart(2, '0')}</option>`);
+    }
+    prog.bloques.forEach((b, i) => {
+      orderOpts.push(`<option value="at:${i}">Poner antes del #${String(i + 1).padStart(2, '0')} (${esc(b.titulo.slice(0, 26))})</option>`);
+    });
+    orderOpts.push(`<option value="end">Agregar al final (#${String(prog.bloques.length + 1).padStart(2, '0')})</option>`);
+    ordSel.innerHTML = orderOpts.join('');
+    ordSel.value = editBlk ? 'keep' : 'end';
+
+    const medSel = document.getElementById('placaMediaSelect');
+    medSel.innerHTML = `<option value="">Sin foto (solo placa limpia / ventana)</option>` +
+      mediaPool.map(m => {
+        const rm = RIGHTS_META[m.rights] || RIGHTS_META.read_only;
+        return `<option value="${esc(m.url)}">[${esc(m._group)} · ${rm.short}] ${esc(String(m.name || '').slice(0, 58))}</option>`;
+      }).join('');
+
+    if (editBlk) {
+      const m0 = editBlk.medios?.[0];
+      document.getElementById('placaModeSelect').value = editBlk.placa?.mode || (m0?.target === 'cine-16x9' ? 'cine-16x9' : (m0?.target === 'right' ? 'right' : 'center'));
+      document.getElementById('placaKickerInput').value = editBlk.placa?.kicker || `${(prog.palabraRectora || 'WHIMSY').toUpperCase()} · BLOQUE`;
+      document.getElementById('placaTitleInput').value = editBlk.titulo || '';
+      document.getElementById('placaSubInput').value = editBlk.placa?.subtitle || m0?.cue || '';
+      document.getElementById('placaHeroInput').value = editBlk.cifraMonumental || prog.palabraRectora || '';
+      document.getElementById('placaCueInput').value = editBlk.guion || '';
+      medSel.value = m0?.url || '';
+    } else if (sourceNoteItem) {
+      const trTitle = (readerLangView !== 'orig' && sourceNoteItem._trTitleEs) ? sourceNoteItem._trTitleEs : sourceNoteItem.title;
+      const trSum = (readerLangView !== 'orig' && sourceNoteItem._trSummaryEs) ? sourceNoteItem._trSummaryEs : cleanPromoText(sourceNoteItem.summary || '');
+      const ideaTxt = ((state.itemNotes || {})[sourceNoteItem.id] || '').trim();
+      const primaryLens = (sourceNoteItem.lenses || [])[0] || 'Cultura';
+      document.getElementById('placaModeSelect').value = mediaPool.length ? 'center' : 'bumper';
+      document.getElementById('placaKickerInput').value = `LENTE ${primaryLens.toUpperCase()} · ${String(sourceNoteItem.feedName || '').toUpperCase()}`;
+      document.getElementById('placaTitleInput').value = trTitle || '';
+      document.getElementById('placaSubInput').value = `${sourceNoteItem.feedName || ''}${sourceNoteItem.factTime?.label ? ' · ' + sourceNoteItem.factTime.label : ''}`;
+      document.getElementById('placaHeroInput').value = sourceNoteItem.suggestedWord || prog.palabraRectora || '';
+      document.getElementById('placaCueInput').value = ideaTxt ? `${ideaTxt}\n\n${trSum}` : trSum;
+      const firstCanAir = mediaPool.find(m => RIGHTS_META[m.rights]?.canAir) || mediaPool[0];
+      medSel.value = firstCanAir?.url || '';
+    } else {
+      document.getElementById('placaModeSelect').value = 'bumper';
+      document.getElementById('placaKickerInput').value = `WHIMSY POV · ${(prog.palabraRectora || 'SEPARADOR').toUpperCase()}`;
+      document.getElementById('placaTitleInput').value = '';
+      document.getElementById('placaSubInput').value = '';
+      document.getElementById('placaHeroInput').value = prog.palabraRectora || '';
+      document.getElementById('placaCueInput').value = '';
+      medSel.value = '';
+    }
+
+    updatePlacaMediaPreviewUI();
+    document.getElementById('placaModal').classList.add('open');
+  }
+
+  function triggerDinesatCart(slot) {
+    AudioEngine.playCart(slot);
+    const cfg = (state.cartConfig || {})[slot];
+    if (!cfg || !cfg.visualMode || cfg.visualMode === 'audio') return;
+
+    const snap = AudioEngine.getTelemetrySnapshot();
+    const base = Editorial.BARRIDA_SCRIPTS.find(x => x.slot === slot);
+    const durMs = Math.max(2500, ((snap.cartSummary?.[slot]?.durationSec || base?.estSec || 4) + 0.7) * 1000);
+    if (cartVisualTimer) clearTimeout(cartVisualTimer);
+
+    if (cfg.visualMode === 'bumper') {
+      activeBumper = true;
+      pushToObs({
+        bumper: {
+          active: true,
+          slot,
+          kicker: `WHIMSY POV · ${slot}`,
+          title: (cfg.visualTitle || cfg.customName || base?.name || 'Whimsy POV').trim(),
+          sub: (cfg.visualSub || '').trim()
+        }
+      });
+      cartVisualTimer = setTimeout(() => {
+        activeBumper = false;
+        pushToObs();
+        if (currentMode === 'cabina') renderCabina();
+      }, durMs);
+    } else if (cfg.visualMode === 'media' && cfg.mediaUrl) {
+      const pool = getAllSelectableMedia(null, null);
+      const found = pool.find(m => m.url === cfg.mediaUrl);
+      if (found && RIGHTS_META[found.rights]?.canAir) {
+        currentCenterMedia = found;
+        activeCamMode = (activeCamMode === 'obs-alpha' || activeCamMode === 'split') ? 'split' : 'loop';
+        pushToObs({ headline: (cfg.visualTitle || cfg.customName || found.name || '').trim() });
+        if (currentMode === 'cabina') renderCabina();
+      }
+    }
   }
 
   function pushToObs(overrides = {}) {
@@ -2569,11 +2753,18 @@
         : (snap.trackCredit || 'Music provided by mobygratis'),
       bpm: snap.trackTitle !== 'Sin música cargada' ? '102' : '',
       camMode: activeCamMode,
+      transitionStyle: state.transitionStyle || 'fade',
       bgLoopSrc: currentBgLoop,
       centerMedia: currentCenterMedia,
       rightMedia: currentRightMedia,
       notaCard: currentGuestCard,
-      bumper: activeBumper ? { active: true, slot: 'SEPARADOR', title: b?.titulo || 'Whimsy POV', subtitle: prog.palabraRectora } : { active: false },
+      bumper: activeBumper ? {
+        active: true,
+        slot: 'SEPARADOR',
+        kicker: b?.placa?.kicker || 'WHIMSY POV · SEPARADOR',
+        title: b?.titulo || 'Whimsy POV',
+        subtitle: b?.placa?.subtitle || prog.palabraRectora
+      } : { active: false },
       ...overrides
     };
 
@@ -2638,7 +2829,7 @@
       AudioEngine.playTrackById(blk.pistaId, 3.0);
     }
     if (blk.barridaSlot && AudioEngine.getTelemetrySnapshot().cartSummary?.[blk.barridaSlot]) {
-      AudioEngine.playCart(blk.barridaSlot);
+      triggerDinesatCart(blk.barridaSlot);
     }
     if (blk.medios?.[0] && RIGHTS_META[blk.medios[0].rights]?.canAir) {
       const m = blk.medios[0];
@@ -2981,6 +3172,145 @@
       }
     });
     document.getElementById('btnOpenZoom').addEventListener('click', () => openZoomOverlay('read', 0));
+    document.getElementById('btnToggleReaderFocus')?.addEventListener('click', () => {
+      readerFocusMode = !readerFocusMode;
+      const view = document.getElementById('viewRadar');
+      if (view) view.classList.toggle('reader-focus', readerFocusMode);
+      const b = document.getElementById('btnToggleReaderFocus');
+      if (b) {
+        b.classList.toggle('btn-coral', readerFocusMode);
+        b.textContent = readerFocusMode ? '⤡ Ver columnas' : '⤢ Solo lectura';
+      }
+    });
+    const adjustReaderFont = (delta) => {
+      state.readerFontPx = Math.max(13, Math.min(24, (Number(state.readerFontPx) || 16) + delta));
+      saveState(`Letra ${state.readerFontPx}px`);
+      const art = document.getElementById('articleProseRoot');
+      if (art) art.style.fontSize = `${state.readerFontPx}px`;
+    };
+    document.getElementById('btnReaderFontMinus')?.addEventListener('click', () => adjustReaderFont(-2));
+    document.getElementById('btnReaderFontPlus')?.addEventListener('click', () => adjustReaderFont(2));
+    document.getElementById('btnOpenPlacaFromPrepro')?.addEventListener('click', () => {
+      const it = filteredItems.find(x => x.id === selectedItemId) || null;
+      openPlacaModal({ sourceNoteItem: it });
+    });
+    document.getElementById('btnOpenNewPlaca')?.addEventListener('click', () => {
+      openPlacaModal({});
+    });
+    document.getElementById('btnClosePlacaModal')?.addEventListener('click', () => {
+      document.getElementById('placaModal').classList.remove('open');
+      placaModalCtx = null;
+    });
+    document.getElementById('placaMediaSelect')?.addEventListener('change', updatePlacaMediaPreviewUI);
+    document.getElementById('btnPlacaUnlockMedia')?.addEventListener('click', () => {
+      const url = document.getElementById('placaMediaSelect')?.value;
+      const found = placaModalCtx?.mediaPool?.find(m => m.url === url);
+      if (found) {
+        unlockMediaAsCriticalQuote(found.url, found);
+        updatePlacaMediaPreviewUI();
+      }
+    });
+    document.getElementById('btnPlacaPreview')?.addEventListener('click', () => {
+      const mode = document.getElementById('placaModeSelect').value;
+      const kicker = document.getElementById('placaKickerInput').value.trim();
+      const title = document.getElementById('placaTitleInput').value.trim() || 'Placa Whimsy POV';
+      const sub = document.getElementById('placaSubInput').value.trim();
+      const hero = document.getElementById('placaHeroInput').value.trim();
+      const mediaUrl = document.getElementById('placaMediaSelect').value;
+      const med = placaModalCtx?.mediaPool?.find(m => m.url === mediaUrl) || null;
+      if (med && mode !== 'bumper' && !RIGHTS_META[med.rights]?.canAir) {
+        return toast('🟡 Tocá primero «Habilitar cita c/crédito» arriba de la foto');
+      }
+      if (mode === 'bumper') {
+        activeBumper = true;
+      } else {
+        activeBumper = false;
+        if (med) {
+          if (mode === 'center' || mode === 'cine-16x9') {
+            currentCenterMedia = { ...med, target: mode };
+            activeCamMode = mode === 'cine-16x9' ? 'cine-16x9' : 'loop';
+          } else {
+            currentRightMedia = { ...med, target: 'right' };
+            activeCamMode = 'loop';
+          }
+        }
+      }
+      pushToObs({
+        kicker: kicker || 'WHIMSY POV · PLACA',
+        headline: title,
+        fact: sub,
+        heroNumber: hero || undefined,
+        bumper: mode === 'bumper' ? { active: true, slot: 'PLACA', kicker: kicker || 'WHIMSY POV · SEPARADOR', title, sub } : { active: false }
+      });
+      if (currentMode === 'mesa') {
+        inspTab = 'preview';
+        renderInspector(true);
+      }
+      toast('📺 Placa enviada al monitor 16:9 / OBS');
+    });
+    document.getElementById('btnPlacaSave')?.addEventListener('click', () => {
+      const prog = getActiveProgram();
+      const orderVal = document.getElementById('placaOrderSelect').value;
+      const mode = document.getElementById('placaModeSelect').value;
+      const kicker = document.getElementById('placaKickerInput').value.trim();
+      const title = document.getElementById('placaTitleInput').value.trim() || 'Placa sin título';
+      const sub = document.getElementById('placaSubInput').value.trim();
+      const hero = document.getElementById('placaHeroInput').value.trim() || prog.palabraRectora || 'WHIMSY';
+      const cue = document.getElementById('placaCueInput').value.trim();
+      const mediaUrl = document.getElementById('placaMediaSelect').value;
+      const med = placaModalCtx?.mediaPool?.find(m => m.url === mediaUrl) || null;
+      const targetZone = mode === 'bumper' ? 'center' : mode;
+      const mediaObj = med ? { ...med, target: targetZone, cue: sub } : null;
+
+      let savedBlk = null;
+      const existingIdx = placaModalCtx?.editBlockId ? prog.bloques.findIndex(b => b.id === placaModalCtx.editBlockId) : -1;
+      if (existingIdx >= 0) {
+        savedBlk = prog.bloques[existingIdx];
+        savedBlk.titulo = title;
+        savedBlk.cifraMonumental = hero;
+        savedBlk.guion = cue;
+        savedBlk.placa = { mode, kicker, subtitle: sub };
+        if (mediaObj) {
+          savedBlk.medios = savedBlk.medios || [];
+          const rest = savedBlk.medios.filter(x => x.url !== mediaObj.url);
+          savedBlk.medios = [mediaObj, ...rest];
+        }
+        if (orderVal.startsWith('at:')) {
+          const targetIdx = Math.max(0, Math.min(prog.bloques.length - 1, Number(orderVal.slice(3))));
+          const [moved] = prog.bloques.splice(existingIdx, 1);
+          prog.bloques.splice(targetIdx, 0, moved);
+        } else if (orderVal === 'end') {
+          const [moved] = prog.bloques.splice(existingIdx, 1);
+          prog.bloques.push(moved);
+        }
+      } else {
+        savedBlk = {
+          id: 'blk-' + Date.now().toString(36),
+          tipo: mode === 'bumper' ? 'respiro' : 'lente_cultura',
+          titulo: title,
+          duracionSeg: mode === 'bumper' ? 30 : 180,
+          cifraMonumental: hero,
+          genderRef: null,
+          pistaId: 'A-2',
+          disenoSonoro: Editorial.DEFAULT_SOUND_DESIGN_BY_TYPE?.lente_cultura || 'Barrida → cama suave -22 dB',
+          guion: cue,
+          placa: { mode, kicker, subtitle: sub },
+          medios: mediaObj ? [mediaObj] : []
+        };
+        if (orderVal.startsWith('at:')) {
+          const targetIdx = Math.max(0, Math.min(prog.bloques.length, Number(orderVal.slice(3))));
+          prog.bloques.splice(targetIdx, 0, savedBlk);
+        } else {
+          prog.bloques.push(savedBlk);
+        }
+      }
+      selectedBlockId = savedBlk.id;
+      saveState('🎴 Placa guardada en la escaleta');
+      document.getElementById('placaModal').classList.remove('open');
+      placaModalCtx = null;
+      if (currentMode !== 'mesa') switchMode('mesa');
+      else renderMesa();
+    });
     document.getElementById('readerHeadLangBar')?.addEventListener('click', (e) => {
       const b = e.target.closest('[data-head-lang-view]');
       if (!b) return;
@@ -3040,6 +3370,14 @@
     });
 
     document.getElementById('readerBody').addEventListener('click', (e) => {
+      const togglePreBtn = e.target.closest('[data-toggle-prepro]');
+      if (togglePreBtn) {
+        const which = togglePreBtn.dataset.togglePrepro;
+        if (which === 'strip') preproStripCollapsed = !preproStripCollapsed;
+        if (which === 'idea') preproIdeaCollapsed = !preproIdeaCollapsed;
+        renderReaderPane();
+        return;
+      }
       const stripBtn = e.target.closest('[data-strip-scroll]');
       if (stripBtn) {
         const stripEl = document.getElementById('readerMediaStrip');
@@ -3454,6 +3792,23 @@
         const blk = prog.bloques.find(b => b.id === bid);
         const m = blk?.medios?.[Number(mi)];
         if (m) previewMediaItem(m, blk);
+        return;
+      }
+      const editPlacaBtn = e.target.closest('[data-edit-placa]');
+      if (editPlacaBtn) {
+        openPlacaModal({ editBlockId: editPlacaBtn.dataset.editPlaca });
+        return;
+      }
+      const firePlacaBlkBtn = e.target.closest('[data-fire-placa-blk]');
+      if (firePlacaBlkBtn) {
+        const blk = prog.bloques.find(b => b.id === firePlacaBlkBtn.dataset.firePlacaBlk);
+        if (blk) {
+          selectedBlockId = blk.id;
+          inspTab = 'preview';
+          renderInspector(true);
+          pushToObsFromBlock(blk);
+          toast('📺 Placa proyectada en monitor 16:9');
+        }
         return;
       }
       const blkUnlockBtn = e.target.closest('[data-block-unlock-media]');
@@ -3894,6 +4249,11 @@
       document.getElementById('btnToggleBumper').classList.toggle('btn-coral', activeBumper);
       pushToObs();
     });
+    document.getElementById('cabinTransitionSelect')?.addEventListener('change', (e) => {
+      state.transitionStyle = e.target.value || 'fade';
+      saveState(`Transición: ${e.target.selectedOptions?.[0]?.textContent || state.transitionStyle}`);
+      pushToObs();
+    });
 
     document.getElementById('cabinBgLoopSelect')?.addEventListener('change', (e) => {
       currentBgLoop = e.target.value || 'loops/ventana_mar_sol.mp4';
@@ -3918,7 +4278,7 @@
     });
     document.getElementById('cartwallGrid').addEventListener('click', (e) => {
       const b = e.target.closest('[data-play-cart]');
-      if (b) AudioEngine.playCart(b.dataset.playCart);
+      if (b) triggerDinesatCart(b.dataset.playCart);
     });
     document.getElementById('btnCancelMacros').addEventListener('click', () => {
       AudioEngine.cancelMacros();
@@ -4093,26 +4453,78 @@
       renderAll();
     });
 
-    // Modal Setup + Grabador de 5 Barridas
+    // Modal Setup + Grabador de 5 Barridas + Config visual Dinesat
     function renderBarridasSetup() {
       const snap = AudioEngine.getTelemetrySnapshot();
+      const cartCfg = state.cartConfig || {};
+      const mediaPool = getAllSelectableMedia(null, null).filter(m => RIGHTS_META[m.rights]?.canAir);
       document.getElementById('setupBarridasList').innerHTML = Editorial.BARRIDA_SCRIPTS.map(b => {
         const saved = snap.cartSummary?.[b.slot];
         const isRec = recordingSlot === b.slot;
+        const cfg = cartCfg[b.slot] || {};
+        const vMode = cfg.visualMode || 'audio';
         return `<div style="border:1px solid var(--border);border-radius:7px;padding:9px 11px;background:var(--bg);display:flex;flex-direction:column;gap:6px;">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-            <strong style="font-size:0.78rem;">${b.slot} · ${esc(b.name)} (~${b.estSec}s)</strong>
-            <div style="display:flex;gap:5px;">
-              ${saved ? `<span class="r-badge r-own_cc0 tabular">${saved.durationSec.toFixed(1)}s grabada</span>` : '<span class="r-badge r-permission">Pendiente</span>'}
+            <div style="display:flex;align-items:center;gap:6px;flex:1;min-width:210px;">
+              <strong style="font-size:0.78rem;color:var(--sand);">${b.slot}</strong>
+              <input type="text" class="field" data-cart-name="${b.slot}" value="${esc(cfg.customName || b.name)}" placeholder="Ej. Susurro de Whimsy" style="padding:3px 7px;font-size:0.75rem;font-weight:700;">
+            </div>
+            <div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap;">
+              ${saved ? `<span class="r-badge r-own_cc0 tabular">${saved.durationSec.toFixed(1)}s grabada</span>` : '<span class="r-badge r-permission">Sin grabar</span>'}
               <button type="button" class="btn btn-sm ${isRec ? 'btn-coral' : 'btn-sand'}" data-rec-slot="${b.slot}">${isRec ? '⏹ Detener y guardar' : '🎙️ Grabar'}</button>
               ${saved ? `<button type="button" class="btn btn-sm" data-test-cart="${b.slot}">▶ Oír</button>` : ''}
               ${saved ? `<button type="button" class="btn btn-sm btn-ghost" data-del-cart="${b.slot}">✕</button>` : ''}
             </div>
           </div>
-          <p style="font-size:0.76rem;color:var(--cream);line-height:1.45;">«${esc(b.text)}»</p>
+          <p style="font-size:0.74rem;color:var(--muted);line-height:1.4;">Texto guía: «${esc(b.text)}»</p>
+          <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding-top:4px;border-top:1px dashed var(--border);">
+            <span class="label-xs" style="margin:0;">Al disparar en Cabina:</span>
+            <select class="tb-select" data-cart-vmode="${b.slot}" style="font-size:0.68rem;">
+              <option value="audio" ${vMode === 'audio' ? 'selected' : ''}>Solo audio (sin tocar pantalla)</option>
+              <option value="bumper" ${vMode === 'bumper' ? 'selected' : ''}>🎴 Audio + Placa limpia con título</option>
+              <option value="media" ${vMode === 'media' ? 'selected' : ''}>🖼️ Audio + Foto/video en Centro 9:16</option>
+            </select>
+            ${vMode === 'bumper' ? `
+              <input type="text" class="field" data-cart-vtitle="${b.slot}" value="${esc(cfg.visualTitle || '')}" placeholder="Título en placa (ej. Susurro)" style="flex:1;min-width:140px;padding:3px 7px;font-size:0.7rem;">
+              <input type="text" class="field" data-cart-vsub="${b.slot}" value="${esc(cfg.visualSub || '')}" placeholder="Bajada breve" style="flex:1;min-width:140px;padding:3px 7px;font-size:0.7rem;">
+            ` : ''}
+            ${vMode === 'media' ? `
+              <select class="tb-select" data-cart-media="${b.slot}" style="flex:1;max-width:none;font-size:0.68rem;">
+                <option value="">Elegir foto/video de Mediateca o Elegidas...</option>
+                ${mediaPool.map(m => `<option value="${esc(m.url)}" ${cfg.mediaUrl === m.url ? 'selected' : ''}>[${esc(m._group)}] ${esc(String(m.name || '').slice(0, 52))}</option>`).join('')}
+              </select>
+            ` : ''}
+          </div>
         </div>`;
       }).join('');
     }
+
+    document.getElementById('setupBarridasList').addEventListener('input', (e) => {
+      const slot = e.target.dataset.cartName || e.target.dataset.cartVtitle || e.target.dataset.cartVsub;
+      if (!slot) return;
+      state.cartConfig = state.cartConfig || {};
+      state.cartConfig[slot] = state.cartConfig[slot] || {};
+      if (e.target.dataset.cartName) state.cartConfig[slot].customName = e.target.value;
+      if (e.target.dataset.cartVtitle) state.cartConfig[slot].visualTitle = e.target.value;
+      if (e.target.dataset.cartVsub) state.cartConfig[slot].visualSub = e.target.value;
+      saveState();
+      if (currentMode === 'cabina') renderCabina();
+    });
+    document.getElementById('setupBarridasList').addEventListener('change', (e) => {
+      const slot = e.target.dataset.cartVmode || e.target.dataset.cartMedia;
+      if (!slot) return;
+      state.cartConfig = state.cartConfig || {};
+      state.cartConfig[slot] = state.cartConfig[slot] || {};
+      if (e.target.dataset.cartVmode) {
+        state.cartConfig[slot].visualMode = e.target.value;
+        saveState();
+        renderBarridasSetup();
+      } else if (e.target.dataset.cartMedia) {
+        state.cartConfig[slot].mediaUrl = e.target.value;
+        saveState();
+      }
+      if (currentMode === 'cabina') renderCabina();
+    });
 
     document.getElementById('btnOpenSetup').addEventListener('click', () => {
       renderBarridasSetup();
@@ -4258,7 +4670,7 @@
         activeCamMode = activeCamMode === 'cine-16x9' ? 'loop' : 'cine-16x9';
         renderCabina(); pushToObs();
       } else if (/^F[1-6]$/.test(e.key)) {
-        e.preventDefault(); AudioEngine.playCart(e.key);
+        e.preventDefault(); triggerDinesatCart(e.key);
       } else if (e.key === 'Escape') {
         e.preventDefault();
         AudioEngine.cancelMacros();

@@ -229,6 +229,33 @@
       from { transform: scale(1.0); }
       to { transform: scale(1.06); }
     }
+    @keyframes trFadeIn {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+    @keyframes trZoomIn {
+      from { opacity: 0; transform: scale(1.09); }
+      to { opacity: 1; transform: scale(1); }
+    }
+    .tr-fade { animation: trFadeIn 0.42s ease; }
+    .tr-zoom { animation: trZoomIn 0.55s cubic-bezier(0.22, 1, 0.36, 1); }
+
+    .transition-wipe {
+      position: absolute;
+      inset: 0;
+      z-index: 6;
+      pointer-events: none;
+      transform: translateX(-108%);
+      background: linear-gradient(90deg, rgba(204,123,103,0.92) 0%, rgba(204,123,103,0.92) 64%, rgba(234,215,183,0.96) 64%, rgba(234,215,183,0.96) 100%);
+    }
+    .transition-wipe.run {
+      animation: trWipeSweep 0.48s cubic-bezier(0.7, 0, 0.25, 1) forwards;
+    }
+    @keyframes trWipeSweep {
+      0% { transform: translateX(-108%); }
+      45% { transform: translateX(0%); }
+      100% { transform: translateX(108%); }
+    }
 
     .corridor-scrim {
       position: absolute;
@@ -499,6 +526,7 @@
       </div>
 
       <div class="corridor-scrim"></div>
+      <div class="transition-wipe" id="transitionWipe"></div>
 
       <div class="sz-top-bar">
         <div class="sz-brand-group">
@@ -696,8 +724,28 @@
         return String(txt || '').replace(/\(\s*Moby[^)]*\)/gi, '').trim();
       }
 
+      let lastCenterUrl = '';
+      let lastRightUrl = '';
+      function runLayerTransition(el, mode, noDerivatives, allowWipe) {
+        if (!el || mode === 'cut') return;
+        const chosen = (mode === 'zoom' && noDerivatives) ? 'fade' : mode;
+        if (chosen === 'wipe' && allowWipe) {
+          const w = document.getElementById('transitionWipe');
+          if (w) {
+            w.classList.remove('run');
+            void w.offsetWidth;
+            w.classList.add('run');
+          }
+        }
+        const cls = chosen === 'zoom' ? 'tr-zoom' : 'tr-fade';
+        el.classList.remove('tr-fade', 'tr-zoom');
+        void el.offsetWidth;
+        el.classList.add(cls);
+      }
+
       async function applyStudioState(s) {
         if (!s || typeof s !== 'object') return;
+        const trMode = s.transitionStyle || 'fade';
         const setText = (id, v) => {
           const el = document.getElementById(id);
           if (el && v !== undefined && v !== null) el.textContent = String(v);
@@ -755,11 +803,21 @@
         } else {
           cLayer.classList.add('visible');
           cLayer.classList.toggle('ken-burns', !!(s.centerMedia && s.centerMedia.kind === 'image' && !s.centerMedia.noDerivatives));
+          const nextCUrl = s.centerMedia?.url || '';
+          if (nextCUrl && nextCUrl !== lastCenterUrl) {
+            runLayerTransition(cLayer, trMode, !!s.centerMedia?.noDerivatives, true);
+          }
+          lastCenterUrl = nextCUrl;
           await renderMediaSlot(s.centerMedia, document.getElementById('szImage'), document.getElementById('centerBgVideo'), cLayer, loopSrc);
         }
 
         // Ala derecha
         const rFrame = document.getElementById('rightEvidenceFrame');
+        const nextRUrl = s.rightMedia?.url || '';
+        if (nextRUrl && nextRUrl !== lastRightUrl) {
+          runLayerTransition(rFrame, trMode === 'wipe' ? 'fade' : trMode, !!s.rightMedia?.noDerivatives, false);
+        }
+        lastRightUrl = nextRUrl;
         await renderMediaSlot(s.rightMedia, document.getElementById('wingRightImg'), document.getElementById('wingRightVid'), rFrame, null);
         if (s.rightMedia) {
           setText('szRefLabel', s.rightMedia.credit || s.rightMedia.name || '');
@@ -790,9 +848,9 @@
         // Bumper / Placa limpia
         const bmp = document.getElementById('bumperLayer');
         if (s.bumper && s.bumper.active) {
-          setText('bumperKicker', `WHIMSY POV · ${s.bumper.slot || 'SEPARADOR'}`);
+          setText('bumperKicker', s.bumper.kicker || `WHIMSY POV · ${s.bumper.slot || 'SEPARADOR'}`);
           setText('bumperTitle', s.bumper.title || 'Whimsy POV');
-          setText('bumperSub', s.bumper.subtitle || '');
+          setText('bumperSub', s.bumper.sub || s.bumper.subtitle || '');
           bmp.classList.add('active');
         } else {
           bmp.classList.remove('active');

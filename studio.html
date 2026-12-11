@@ -10,11 +10,11 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="studio/studio.css?v=20261210c">
-  <script src="studio/vault.js?v=20261210c" defer></script>
-  <script src="studio/audio-engine.js?v=20261210c" defer></script>
-  <script src="studio/editorial.js?v=20261210c" defer></script>
-  <script src="studio/app.js?v=20261210c" defer></script>
+  <link rel="stylesheet" href="studio/studio.css?v=20261210d">
+  <script src="studio/vault.js?v=20261210d" defer></script>
+  <script src="studio/audio-engine.js?v=20261210d" defer></script>
+  <script src="studio/editorial.js?v=20261210d" defer></script>
+  <script src="studio/app.js?v=20261210d" defer></script>
 </head>
 <body class="notranslate" translate="no">
   <!-- TOPBAR UNIFICADA (48px) -->
@@ -112,7 +112,11 @@
           <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
             <button type="button" id="btnReaderPrev" class="btn btn-sm">← Ant</button>
             <button type="button" id="btnReaderNext" class="btn btn-sm">Sig →</button>
+            <button type="button" id="btnToggleReaderFocus" class="btn btn-sm" title="Esconder columnas y ampliar el área de lectura">⤢ Solo lectura</button>
+            <button type="button" id="btnReaderFontMinus" class="btn btn-sm" title="Achicar letra">A-</button>
+            <button type="button" id="btnReaderFontPlus" class="btn btn-sm" title="Agrandar letra">A+</button>
             <button type="button" id="btnOpenZoom" class="btn btn-coral btn-sm">⤢ Agrandar (F)</button>
+            <button type="button" id="btnOpenPlacaFromPrepro" class="btn btn-sand btn-sm" title="Armar una placa numerada y con título lista para el aire">🎴 Hacer Placa</button>
             <div id="readerHeadLangBar" class="lang-pill-group"></div>
           </div>
           <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
@@ -160,6 +164,7 @@
               <input type="text" id="mesaWordInput" class="field" style="width:130px;font-weight:800;text-transform:uppercase;">
               <div style="display:flex;gap:4px;" id="mesaWordPresets"></div>
               <button type="button" id="btnNewBlankEpisode" class="btn btn-sm btn-sand" title="Crear un episodio limpio para armar desde cero con tus notas de Pre-Pro">+ Episodio en blanco</button>
+              <button type="button" id="btnOpenNewPlaca" class="btn btn-sm btn-coral" title="Crear un bloque / placa numerada lista para el aire">+ 🎴 Nueva Placa libre</button>
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
               <span id="parityBadge" class="r-badge r-own_cc0 tabular">Paridad 80/20</span>
@@ -218,7 +223,7 @@
             </div>
           </div>
           <div class="cabin-monitor-wrap" id="cabinMonitorWrap">
-            <iframe id="cabinMonitorIframe" src="obs-salida.html?preview=1&v=20261209c"></iframe>
+            <iframe id="cabinMonitorIframe" src="obs-salida.html?preview=1&v=20261210d"></iframe>
             <div id="ghost9x16Guide" class="ghost-9x16-guide on"></div>
           </div>
           <div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:6px;">
@@ -228,6 +233,12 @@
             <button type="button" class="btn btn-sm cam-mode-btn" data-cam="cine-16x9">Cine 16:9</button>
             <button type="button" class="btn btn-sm cam-mode-btn" data-cam="nota">Tarjeta Nota</button>
             <button type="button" id="btnToggleBumper" class="btn btn-sm">Placa ON/OFF</button>
+            <select id="cabinTransitionSelect" class="tb-select" title="Transición al ponchar fotos" style="font-size:0.64rem;padding:3px 6px;">
+              <option value="fade">Transición: Fundido suave</option>
+              <option value="wipe">Transición: Barrido Whimsy</option>
+              <option value="zoom">Transición: Zoom 2.5D</option>
+              <option value="cut">Transición: Corte seco</option>
+            </select>
           </div>
           <div style="margin-top:6px;padding-top:6px;border-top:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:6px;">
             <span style="font-size:0.62rem;font-weight:800;letter-spacing:0.05em;color:var(--sand);">VENTANAL VIVO (PUNTA DEL ESTE)</span>
@@ -479,6 +490,64 @@
           <button type="button" class="btn btn-sm btn-sand" id="btnNoteModalNewBlock">+ Crear bloque nuevo</button>
           <button type="button" class="btn btn-sm btn-sage" id="btnNoteModalInject">+ Sumar al bloque activo</button>
         </div>
+      </div>
+    </div>
+  </div>
+  <!-- MODAL ARMAR / EDITAR PLACA PARA EL AIRE -->
+  <div id="placaModal" class="modal-backdrop">
+    <div class="modal-box" style="max-width:720px;">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+        <h2 id="placaModalHeading" style="font-size:1.05rem;font-weight:800;">🎴 Armar Placa y Bloque para el Aire</h2>
+        <button type="button" class="btn btn-sm" id="btnClosePlacaModal">✕ Cerrar</button>
+      </div>
+      <div class="grid-2">
+        <div>
+          <span class="label-xs">1. Orden en el programa (numeración)</span>
+          <select id="placaOrderSelect" class="tb-select" style="width:100%;max-width:none;padding:6px 8px;"></select>
+        </div>
+        <div>
+          <span class="label-xs">2. Cómo sale al aire</span>
+          <select id="placaModeSelect" class="tb-select" style="width:100%;max-width:none;padding:6px 8px;">
+            <option value="center">🎯 Foto en Centro 9:16 + zócalo</option>
+            <option value="bumper">🎴 Placa separadora limpia (con logo)</option>
+            <option value="right">📺 Foto en Ala derecha + zócalo</option>
+            <option value="cine-16x9">🎬 Pantalla completa 16:9</option>
+          </select>
+        </div>
+      </div>
+      <div class="grid-2">
+        <div>
+          <span class="label-xs">Volanta / Lente (chico arriba del título)</span>
+          <input type="text" id="placaKickerInput" class="field" placeholder="Ej. LENTE ARTE · MIAMI">
+        </div>
+        <div>
+          <span class="label-xs">Cifra o palabra gigante (ala izquierda, opcional)</span>
+          <input type="text" id="placaHeroInput" class="field" placeholder="Ej. 1.000 bolsas · PIEL">
+        </div>
+      </div>
+      <div>
+        <span class="label-xs">Tu título al aire (el que se lee grande)</span>
+        <input type="text" id="placaTitleInput" class="field" placeholder="Ej. 150 personas buscando un pendrive entre basura en Miami">
+      </div>
+      <div>
+        <span class="label-xs">Bajada / dato corto (1 línea debajo del título)</span>
+        <input type="text" id="placaSubInput" class="field" placeholder="Ej. Big Steamy Dump · Greed Inc. · 7 de diciembre">
+      </div>
+      <div>
+        <span class="label-xs">Foto o video de esta placa</span>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+          <select id="placaMediaSelect" class="tb-select" style="flex:1;max-width:none;padding:6px 8px;"></select>
+          <button type="button" class="btn btn-sm btn-sand" id="btnPlacaUnlockMedia" style="display:none;">🟡 Habilitar cita c/crédito</button>
+        </div>
+        <div id="placaMediaPreview" style="margin-top:6px;"></div>
+      </div>
+      <div>
+        <span class="label-xs">Punteo / qué decís al aire</span>
+        <textarea id="placaCueInput" class="field" rows="3" placeholder="Escribí o editá lo que vas a decir cuando ponches esta placa..."></textarea>
+      </div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;">
+        <button type="button" class="btn btn-sand" id="btnPlacaPreview">📺 Probar en monitor</button>
+        <button type="button" class="btn btn-coral" id="btnPlacaSave">✓ Guardar en escaleta</button>
       </div>
     </div>
   </div>
