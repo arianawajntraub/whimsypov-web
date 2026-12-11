@@ -326,11 +326,11 @@ button, input, select, textarea {
    MODO 1: RADAR & LECTURA + MI MEDIATECA
    ========================================================= */
 .mode1-grid {
-  grid-template-columns: 224px 368px 1fr;
+  grid-template-columns: 224px 368px minmax(0, 1fr);
 }
 
 .mode1-grid.rail-collapsed {
-  grid-template-columns: 44px 368px 1fr;
+  grid-template-columns: 44px 368px minmax(0, 1fr);
 }
 
 .rail-pane {
@@ -338,6 +338,7 @@ button, input, select, textarea {
   background: var(--bg-deep);
   display: flex;
   flex-direction: column;
+  min-width: 0;
   overflow-y: auto;
   padding: 10px 8px;
   gap: 10px;
@@ -432,6 +433,7 @@ button, input, select, textarea {
   flex-direction: column;
   height: 100%;
   min-height: 0;
+  min-width: 0;
   background: var(--bg);
 }
 
@@ -665,6 +667,8 @@ button, input, select, textarea {
   flex-direction: column;
   height: 100%;
   min-height: 0;
+  min-width: 0;
+  overflow: hidden;
   background: var(--bg);
 }
 
@@ -681,17 +685,28 @@ button, input, select, textarea {
 
 .reader-body {
   flex: 1;
+  min-width: 0;
   overflow-y: auto;
+  overflow-x: hidden;
   padding: 18px 26px 28px;
 }
 
 .media-strip {
   display: flex;
   gap: 10px;
+  width: 100%;
+  max-width: 100%;
   overflow-x: auto;
+  overflow-y: hidden;
+  scroll-behavior: smooth;
+  scrollbar-width: thin;
   padding-bottom: 12px;
   margin-bottom: 16px;
   border-bottom: 1px solid var(--border);
+}
+
+.media-strip::-webkit-scrollbar {
+  height: 8px;
 }
 
 .media-tile {
@@ -980,7 +995,7 @@ button, input, select, textarea {
    MODO 2: MESA DE PRODUCCIÓN / ESCALETA
    ========================================================= */
 .mode2-grid {
-  grid-template-columns: 264px 1fr 352px;
+  grid-template-columns: 264px minmax(0, 1fr) 352px;
 }
 
 .bank-pane {

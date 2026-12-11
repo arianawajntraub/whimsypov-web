@@ -1084,8 +1084,12 @@
     const stripHtml = media.length ? `
       <div class="media-strip-caption">
         <span>Fotos y videos de esta nota (${media.length}) — tocá una para agrandar (solo esta nota) o «+ Elegir» para Mesa</span>
+        ${media.length > 3 ? `<div style="display:flex;align-items:center;gap:4px;flex-shrink:0;">
+          <button type="button" class="btn btn-sm" data-strip-scroll="-360" title="Desplazar tira a la izquierda">‹</button>
+          <button type="button" class="btn btn-sm" data-strip-scroll="360" title="Desplazar tira a la derecha">›</button>
+        </div>` : ''}
       </div>
-      <div class="media-strip">
+      <div class="media-strip" id="readerMediaStrip">
         ${media.map((m, idx) => {
           const rm = RIGHTS_META[m.rights] || RIGHTS_META.read_only;
           const isPicked = chosenUrls.has(m.url);
@@ -2847,6 +2851,12 @@
     });
 
     document.getElementById('readerBody').addEventListener('click', (e) => {
+      const stripBtn = e.target.closest('[data-strip-scroll]');
+      if (stripBtn) {
+        const stripEl = document.getElementById('readerMediaStrip');
+        if (stripEl) stripEl.scrollBy({ left: Number(stripBtn.dataset.stripScroll) || 360, behavior: 'smooth' });
+        return;
+      }
       if (e.target.id === 'btnReaderPaperToggle') {
         paperDarkTheme = !paperDarkTheme;
         renderReaderPane();
