@@ -99,7 +99,7 @@
   let selectedItemId = null;
   let paperDarkTheme = false;
   let activeNoteModalCtx = null;
-  let noteModalLangView = 'orig';
+  let noteModalLangView = state.preferredMesaLang || 'es';
 
   // Traducción y vista bilingüe (EN/PT -> ES) con caché en navegador
   const TR_CACHE_KEY = 'whimsy_tr_cache_v1';
@@ -413,8 +413,36 @@
     translatingItemId = null;
 
     if (isModal) {
+      const compactBlocks = blocks.map(b => (b.kind === 'p' ? { kind: 'p', tag: b.tag, text: b.text, esText: b.esText || '' } : b));
+      const syncLists = [state.chosenNotes || [], state.archivedNotes || [], state.gateras || []];
+      let touched = false;
+      for (const arr of syncLists) {
+        const stored = arr.find(n => (item.id && n.id === item.id) || (item.itemId && n.itemId === item.itemId));
+        if (stored) {
+          stored.lang = detLang;
+          stored.titleEs = titleEs || stored.titleEs || '';
+          if (sumEs) stored.quoteEs = sumEs;
+          stored.trBlocks = compactBlocks;
+          stored.fullHtmlEs = buildArticleProseHtml(item, 'es');
+          if ((stored.baseLangMode || 'es') === 'es') {
+            if (titleEs && (!stored.title || stored.title === stored.titleOriginal)) stored.title = titleEs;
+            if (sumEs && (!stored.quote || stored.quote === stored.quoteOriginal)) {
+              stored.quote = stored.userIdea ? `💡 Mi idea: ${stored.userIdea}\n\n${sumEs}` : sumEs;
+            }
+          }
+          if (item._trCaptions && Array.isArray(stored.images)) {
+            stored.images = stored.images.map(im => (
+              item._trCaptions[im.url]
+                ? { ...im, captionOriginal: im.captionOriginal || im.caption || im.name, nameOriginal: im.nameOriginal || im.name, caption: item._trCaptions[im.url], name: item._trCaptions[im.url] }
+                : im
+            ));
+          }
+          touched = true;
+        }
+      }
+      if (touched) saveState();
       renderNoteViewModalBody();
-      if (inspTab === 'note') renderInspector();
+      if (currentMode === 'mesa' && inspTab === 'note') renderInspector();
     } else {
       renderReaderPane();
       if (zoomOpen) renderZoomOverlay();
@@ -1402,7 +1430,7 @@
     if (!item) return;
     const mode = langChoice || state.preferredMesaLang || 'es';
     const rawQuote = cleanPromoText(quoteOverride || item.summary || item.title);
-    const detLang = item.origin === 'vault' ? 'es' : detectLang(`${item.title || ''} ${rawQuote}`);
+    const detLang = detectItemLang(item);
     const userIdea = ((state.itemNotes || {})[item.id] || '').trim();
 
     let titleFinal = item.title;
@@ -1412,7 +1440,7 @@
 
     if (detLang !== 'es' && mode !== 'orig') {
       toast('Traduciendo para pasar a Mesa...');
-      if (!titleEs) titleEs = (await translateTextToEs(item.title || '', detLang)) || item.title;
+      if (!titleEs) titleEs = (await translateTextToEs(item.titleOriginal || item.title || '', detLang)) || item.title;
       const baseQ = rawQuote || item.title;
       quoteEs = (!quoteOverride && item._trSummaryEs)
         ? item._trSummaryEs
@@ -1444,12 +1472,38 @@
       return;
     }
 
-    const mediaList = getItemMediaList(item);
+    const rawMediaList = getItemMediaList(item).slice(0, 8);
+    let trCaps = { ...(item._trCaptions || {}) };
+    if (detLang !== 'es' && mode !== 'orig') {
+      const missingCaps = rawMediaList.filter(m => m.hasRealCaption && m.caption && !/^sin epígrafe/i.test(m.caption) && !trCaps[m.url]);
+      if (missingCaps.length) {
+        const capResults = await Promise.all(missingCaps.map(m => translateTextToEs(m.caption, detLang)));
+        missingCaps.forEach((m, ci) => {
+          if (capResults[ci]) trCaps[m.url] = capResults[ci];
+        });
+        item._trCaptions = trCaps;
+      }
+    }
+    const mediaForEntry = rawMediaList.map(m => {
+      const origCap = m.caption || m.name || '';
+      const esCap = trCaps[m.url] || '';
+      if (detLang !== 'es' && mode !== 'orig' && esCap) {
+        const finalCap = mode === 'bi' && esCap !== origCap ? `${esCap} (${origCap})` : esCap;
+        return { ...m, nameOriginal: m.name, captionOriginal: origCap, name: finalCap, caption: finalCap };
+      }
+      return m;
+    });
+
     const fullHtmlOrig = item.cleanReaderHtml || `<p>${esc(rawQuote)}</p>`;
     const fullHtmlEs = item._trReady ? buildArticleProseHtml(item, 'es') : '';
+    const trBlocks = (item._trBlocks && item._trBlocks.length)
+      ? item._trBlocks.map(b => (b.kind === 'p' ? { kind: 'p', tag: b.tag, text: b.text, esText: b.esText || '' } : b))
+      : null;
+
     const entry = {
       id: `note-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
       itemId: item.id,
+      feedId: item.feedId || '',
       lang: detLang,
       baseLangMode: mode,
       userIdea,
@@ -1464,16 +1518,20 @@
       lenses: item.lenses || [],
       protagonist: item.protagonist || null,
       thumbUrl: getItemLeadThumb(item),
-      images: mediaList.slice(0, 6),
+      images: mediaForEntry,
       fullHtml: fullHtmlOrig,
       cleanReaderHtml: fullHtmlOrig,
       fullHtmlEs: fullHtmlEs || '',
+      trBlocks,
       usedInBlockIds: [],
       createdAt: new Date().toISOString()
     };
     state.chosenNotes.unshift(entry);
     adjustAlgoBoost(item, 6);
     saveState(detLang !== 'es' && mode !== 'orig' ? '✓ Traducida y pasada a Mesa' : '✓ Pasado a Mesa de Producción');
+    if (detLang !== 'es' && mode !== 'orig' && !entry.trBlocks) {
+      translateArticleInPlace(entry, mode, true);
+    }
     renderReaderPane();
     if (zoomOpen) renderZoomOverlay();
     if (currentMode === 'mesa') renderMesa();
@@ -1483,39 +1541,88 @@
     return addNoteWithLangToMesa(item, quoteOverride, state.preferredMesaLang || 'es');
   }
 
-  function addMediaToMesa(mediaObj) {
+  async function addMediaToMesa(mediaObj, parentItem = null) {
     if (!mediaObj) return;
-    if (!state.chosenMedia.some(m => m.url === mediaObj.url)) {
-      state.chosenMedia.unshift({ ...mediaObj, target: 'right' });
-      saveState(mediaObj.rights === 'read_only'
-        ? '⚠️ Guardado en Mesa (🔴 prensa: solo lectura)'
-        : '✓ Medio elegido en Mesa');
-    } else {
+    if (state.chosenMedia.some(m => m.url === mediaObj.url)) {
       toast('Ese medio ya está en tu Mesa');
+      return;
     }
+    const mode = (readerLangView !== 'orig') ? readerLangView : (state.preferredMesaLang || 'es');
+    const rawCap = (mediaObj.caption || mediaObj.name || '').trim();
+    const detLang = parentItem ? detectItemLang(parentItem) : detectLang(rawCap);
+    let finalName = mediaObj.name || rawCap;
+    let finalCap = rawCap || finalName;
+    if (mode !== 'orig' && rawCap && !/^sin epígrafe/i.test(rawCap) && (detLang !== 'es' || detectLang(rawCap) !== 'es')) {
+      const cachedCap = parentItem?._trCaptions?.[mediaObj.url];
+      const esCap = cachedCap || (await translateTextToEs(rawCap, detLang !== 'es' ? detLang : 'auto'));
+      if (esCap) {
+        if (parentItem) {
+          parentItem._trCaptions = parentItem._trCaptions || {};
+          parentItem._trCaptions[mediaObj.url] = esCap;
+        }
+        finalCap = (mode === 'bi' && esCap !== rawCap) ? `${esCap} (${rawCap})` : esCap;
+        finalName = finalCap;
+      }
+    }
+    state.chosenMedia.unshift({
+      ...mediaObj,
+      nameOriginal: mediaObj.nameOriginal || mediaObj.name,
+      captionOriginal: mediaObj.captionOriginal || rawCap,
+      name: finalName,
+      caption: finalCap,
+      target: 'right'
+    });
+    saveState(mediaObj.rights === 'read_only'
+      ? '⚠️ Guardado en Mesa (🔴 prensa: solo lectura)'
+      : '✓ Medio elegido en Mesa');
     renderReaderPane();
     if (zoomOpen) renderZoomOverlay();
     if (currentMode === 'mesa') renderMesa();
   }
 
-  function addItemToGateras(item) {
+  async function addItemToGateras(item) {
     if (!item) return;
-    if (!state.gateras.some(g => g.itemId === item.id)) {
-      const media = getItemMediaList(item).filter(m => RIGHTS_META[m.rights]?.canAir);
-      state.gateras.unshift({
-        id: `gat-${Date.now().toString(36)}`,
-        itemId: item.id,
-        title: item.title,
-        sourceName: item.feedName,
-        summary: item.summary || item.title,
-        url: item.link || '',
-        medios: media
-      });
-      saveState('🟡 Cargado en Gateras (Plan B)');
-      if (currentMode === 'mesa') renderMesa();
-    } else {
+    if (state.gateras.some(g => g.itemId === item.id)) {
       toast('Ya estaba en Gateras');
+      return;
     }
+    const mode = (readerLangView !== 'orig') ? readerLangView : (state.preferredMesaLang || 'es');
+    const detLang = detectItemLang(item);
+    const rawSum = cleanPromoText(item.summary || item.title);
+    let titleOut = item.title;
+    let sumOut = rawSum;
+    let titleEs = item._trTitleEs || '';
+    let quoteEs = item._trSummaryEs || '';
+    if (detLang !== 'es' && mode !== 'orig') {
+      if (!titleEs) titleEs = (await translateTextToEs(item.titleOriginal || item.title || '', detLang)) || item.title;
+      if (!quoteEs) quoteEs = (await translateTextToEs(rawSum, detLang)) || rawSum;
+      titleOut = mode === 'bi' && titleEs !== item.title ? `${titleEs} (${item.title})` : titleEs;
+      sumOut = mode === 'bi' && quoteEs !== rawSum ? `${quoteEs}\n\n[Original]: ${rawSum}` : quoteEs;
+    }
+    const trCaps = item._trCaptions || {};
+    const media = getItemMediaList(item)
+      .filter(m => RIGHTS_META[m.rights]?.canAir)
+      .map(m => (mode !== 'orig' && trCaps[m.url]
+        ? { ...m, nameOriginal: m.name, captionOriginal: m.caption || m.name, name: trCaps[m.url], caption: trCaps[m.url] }
+        : m));
+    state.gateras.unshift({
+      id: `gat-${Date.now().toString(36)}`,
+      itemId: item.id,
+      feedId: item.feedId || '',
+      lang: detLang,
+      baseLangMode: mode,
+      title: titleOut,
+      titleOriginal: item.title,
+      titleEs: titleEs || '',
+      sourceName: item.feedName,
+      summary: sumOut,
+      quoteOriginal: rawSum,
+      quoteEs: quoteEs || '',
+      url: item.link || '',
+      medios: media
+    });
+    saveState(detLang !== 'es' && mode !== 'orig' ? '🟡 Traducido y cargado en Gateras' : '🟡 Cargado en Gateras (Plan B)');
+    if (currentMode === 'mesa') renderMesa();
   }
 
   // ==========================================================
@@ -1524,19 +1631,30 @@
   function findNoteSourceItem(note) {
     if (!note) return null;
     const all = getUnifiedRadarItems();
-    return all.find(it => (note.itemId && it.id === note.itemId) || (note.title && it.title === note.title)) || null;
+    return all.find(it => (note.itemId && it.id === note.itemId) || (note.titleOriginal && it.title === note.titleOriginal) || (note.title && it.title === note.title)) || null;
   }
 
   function resolveRichNote(note) {
     if (!note) return note;
     const src = findNoteSourceItem(note);
     const thumb = note.thumbUrl || (src ? getItemLeadThumb(src) : '');
-    const images = (note.images && note.images.length) ? note.images : (src ? getItemMediaList(src).slice(0, 6) : []);
+    const rawImgs = (note.images && note.images.length) ? note.images : (src ? getItemMediaList(src).slice(0, 8) : []);
+    const mode = note.baseLangMode || state.preferredMesaLang || 'es';
+    const trCaps = src?._trCaptions || null;
+    const images = rawImgs.map(im => (
+      mode !== 'orig' && trCaps && trCaps[im.url] && (!im.captionOriginal || im.caption === im.captionOriginal)
+        ? { ...im, captionOriginal: im.captionOriginal || im.caption || im.name, nameOriginal: im.nameOriginal || im.name, caption: trCaps[im.url], name: trCaps[im.url] }
+        : im
+    ));
     const origTitle = note.titleOriginal || src?.title || note.title || '';
     const origQuote = note.quoteOriginal || cleanPromoText(src?.summary || note.quote || note.summary || note.title || '');
     const fullHtml = note.fullHtml || src?.cleanReaderHtml || `<p>${esc(origQuote)}</p>`;
-    return {
+    const persistedBlocks = (Array.isArray(note.trBlocks) && note.trBlocks.length)
+      ? note.trBlocks
+      : (src?._trReady && Array.isArray(src._trBlocks) && src._trBlocks.length ? src._trBlocks : null);
+    const resolved = {
       ...note,
+      feedId: note.feedId || src?.feedId || '',
       titleOriginal: origTitle,
       quoteOriginal: origQuote,
       thumbUrl: thumb,
@@ -1544,6 +1662,14 @@
       fullHtml,
       cleanReaderHtml: fullHtml
     };
+    if (persistedBlocks) {
+      resolved._trBlocks = persistedBlocks;
+      resolved._trReady = true;
+    }
+    if (note.titleEs || src?._trTitleEs) resolved._trTitleEs = note.titleEs || src?._trTitleEs;
+    if (note.quoteEs || src?._trSummaryEs) resolved._trSummaryEs = note.quoteEs || src?._trSummaryEs;
+    if (trCaps) resolved._trCaptions = trCaps;
+    return resolved;
   }
 
   function renderNoteViewModalBody() {
@@ -1584,8 +1710,8 @@
   function openNoteModal(rawNote, sourceType, idx) {
     const rich = resolveRichNote(rawNote);
     if (!rich) return;
-    const detLang = rich.lang || detectLang(`${rich.titleOriginal || rich.title || ''} ${rich.quoteOriginal || rich.quote || ''}`);
-    noteModalLangView = detLang === 'es' ? 'orig' : (rich.baseLangMode || state.preferredReadMode || 'es');
+    const detLang = detectItemLang(rich);
+    noteModalLangView = detLang === 'es' ? 'orig' : (rich.baseLangMode || state.preferredMesaLang || 'es');
     activeNoteModalCtx = { note: rich, sourceType, idx };
     document.getElementById('noteViewSource').textContent = `${rich.sourceName || 'Whimsy Pre-Pro'} · ${(rich.lenses || []).join(' · ') || 'Nota guardada'}`;
     const mediaBox = document.getElementById('noteViewMedia');
@@ -1617,7 +1743,7 @@
       rich,
       textOut,
       origRef: (origQ && origQ !== textOut) ? origQ : '',
-      lang: rich.lang || detectLang(origQ)
+      lang: detectItemLang(rich)
     };
   }
 
@@ -1733,11 +1859,11 @@
             <div style="display:flex;gap:8px;align-items:flex-start;">
               ${n.thumbUrl ? `<img class="bank-thumb" src="${esc(n.thumbUrl)}" alt="" loading="lazy">` : ''}
               <div style="min-width:0;flex:1;">
-                <div style="font-size:0.72rem;font-weight:800;line-height:1.25;">${esc(n.title)}</div>
+                <div style="font-size:0.72rem;font-weight:800;line-height:1.25;">${esc((n.baseLangMode !== 'orig' && n.titleEs) ? n.titleEs : n.title)}</div>
                 <div style="font-size:0.62rem;color:var(--muted);">${esc(n.sourceName || '')}</div>
               </div>
             </div>
-            <div class="muted-note" style="display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;">${esc(cleanPromoText(n.quote))}</div>
+            <div class="muted-note" style="display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;">${esc(cleanPromoText((n.baseLangMode !== 'orig' && n.quoteEs) ? n.quoteEs : n.quote))}</div>
             ${usedBadges.length ? `<div><span class="r-badge r-own_cc0">✓ Usado en Bloque ${esc(usedBadges.join(', '))}</span></div>` : ''}
             <div style="display:flex;flex-wrap:wrap;gap:4px;align-items:center;">
               <button type="button" class="btn btn-sm" data-view-note="${idx}" title="Abrir nota completa">👁️ Ver</button>
@@ -2894,7 +3020,7 @@
       const media = getItemMediaList(it);
       const pickBtn = e.target.closest('[data-pick-media-idx]');
       if (pickBtn) {
-        addMediaToMesa(media[Number(pickBtn.dataset.pickMediaIdx)]);
+        addMediaToMesa(media[Number(pickBtn.dataset.pickMediaIdx)], it);
         return;
       }
       const zoomTrig = e.target.closest('[data-zoom-idx]');
@@ -2994,7 +3120,7 @@
     document.getElementById('btnZoomChooseMedia').addEventListener('click', () => {
       const it = filteredItems.find(x => x.id === selectedItemId);
       const media = getItemMediaList(it);
-      if (media[zoomMediaIdx]) addMediaToMesa(media[zoomMediaIdx]);
+      if (media[zoomMediaIdx]) addMediaToMesa(media[zoomMediaIdx], it);
     });
     document.getElementById('btnZoomSave').addEventListener('click', () => {
       document.getElementById('btnSaveToggle').click();
@@ -3106,7 +3232,7 @@
         const pObj = paras[Number(inspParaBtn.dataset.inspAddPara)];
         const blk = prog.bloques.find(b => b.id === selectedBlockId) || prog.bloques[0];
         if (pObj && blk) {
-          const detLang = rich.lang || detectLang(pObj.text);
+          const detLang = detectItemLang(rich);
           const useEs = (detLang !== 'es' && noteModalLangView !== 'orig' && pObj.esText) ? pObj.esText : pObj.text;
           blk.guion = (blk.guion ? blk.guion + '\n\n' : '') + useEs;
           if (detLang !== 'es' && pObj.text && pObj.text !== useEs) {
@@ -3124,8 +3250,8 @@
         const idx = Number(viewN.dataset.viewNote);
         const rich = resolveRichNote(state.chosenNotes[idx]);
         if (rich) {
-          const detLang = rich.lang || detectLang(`${rich.titleOriginal || rich.title || ''} ${rich.quoteOriginal || rich.quote || ''}`);
-          noteModalLangView = detLang === 'es' ? 'orig' : (rich.baseLangMode || state.preferredReadMode || 'es');
+          const detLang = detectItemLang(rich);
+          noteModalLangView = detLang === 'es' ? 'orig' : (rich.baseLangMode || state.preferredMesaLang || 'es');
           inspOpenNoteCtx = { note: rich, sourceType: 'notes', idx };
           inspTab = 'note';
           renderInspector();
@@ -3162,8 +3288,8 @@
         const idx = Number(viewA.dataset.viewArch);
         const rich = resolveRichNote(state.archivedNotes[idx]);
         if (rich) {
-          const detLang = rich.lang || detectLang(`${rich.titleOriginal || rich.title || ''} ${rich.quoteOriginal || rich.quote || ''}`);
-          noteModalLangView = detLang === 'es' ? 'orig' : (rich.baseLangMode || state.preferredReadMode || 'es');
+          const detLang = detectItemLang(rich);
+          noteModalLangView = detLang === 'es' ? 'orig' : (rich.baseLangMode || state.preferredMesaLang || 'es');
           inspOpenNoteCtx = { note: rich, sourceType: 'archive', idx };
           inspTab = 'note';
           renderInspector();
@@ -3194,8 +3320,8 @@
         const idx = Number(viewG.dataset.viewGat);
         const rich = resolveRichNote(state.gateras[idx]);
         if (rich) {
-          const detLang = rich.lang || detectLang(`${rich.titleOriginal || rich.title || ''} ${rich.quoteOriginal || rich.quote || ''}`);
-          noteModalLangView = detLang === 'es' ? 'orig' : (rich.baseLangMode || state.preferredReadMode || 'es');
+          const detLang = detectItemLang(rich);
+          noteModalLangView = detLang === 'es' ? 'orig' : (rich.baseLangMode || state.preferredMesaLang || 'es');
           inspOpenNoteCtx = { note: rich, sourceType: 'gateras', idx };
           inspTab = 'note';
           renderInspector();
@@ -3210,9 +3336,16 @@
           state.chosenNotes.unshift({
             id: g.id,
             itemId: g.itemId,
+            feedId: g.feedId || '',
+            lang: g.lang || 'es',
+            baseLangMode: g.baseLangMode || state.preferredMesaLang || 'es',
             title: g.title,
+            titleOriginal: g.titleOriginal || g.title,
+            titleEs: g.titleEs || '',
             sourceName: g.sourceName,
             quote: cleanPromoText(g.summary || g.title),
+            quoteOriginal: g.quoteOriginal || cleanPromoText(g.summary || g.title),
+            quoteEs: g.quoteEs || '',
             url: g.url || '',
             lenses: [],
             images: g.medios || [],
