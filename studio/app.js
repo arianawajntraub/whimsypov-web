@@ -100,6 +100,7 @@
   let paperDarkTheme = false;
   let activeNoteModalCtx = null;
   let noteModalLangView = state.preferredMesaLang || 'es';
+  let lastReaderSyncItemId = null;
 
   // Traducción y vista bilingüe (EN/PT -> ES) con caché en navegador
   const TR_CACHE_KEY = 'whimsy_tr_cache_v1';
@@ -803,11 +804,75 @@
     renderAll();
   }
 
+  function formatTargetDateBadge(isoDate) {
+    if (!isoDate || !/^\d{4}-\d{2}-\d{2}$/.test(String(isoDate))) return '';
+    try {
+      const d = new Date(`${isoDate}T12:00:00`);
+      if (Number.isNaN(d.getTime())) return '';
+      return `📅 ${d.toLocaleDateString('es-UY', { day: '2-digit', month: 'short' })}`;
+    } catch {
+      return '';
+    }
+  }
+
   function applyFilters() {
     const all = getUnifiedRadarItems();
     const muted = new Set(state.mutedFeeds || []);
     const dismissed = new Set(state.dismissedIds || []);
     const q = searchQuery.trim().toLowerCase();
+
+    if (railMode.type === 'filter' && railMode.value === 'gateras') {
+      let gatItems = (state.gateras || []).map(g => {
+        const src = findNoteSourceItem(g);
+        const rawMedia = g.medios || [];
+        return {
+          ...(src || {}),
+          id: g.itemId || g.id,
+          _gateraId: g.id,
+          origin: 'gatera',
+          targetDate: g.targetDate || '',
+          feedId: g.feedId || src?.feedId || 'gatera',
+          feedName: g.sourceName || src?.feedName || 'Gateras',
+          title: g.title || src?.title || 'Sin título',
+          titleOriginal: g.titleOriginal || src?.title || g.title || 'Sin título',
+          summary: g.summary || src?.summary || '',
+          cleanReaderHtml: src?.cleanReaderHtml || `<p>${esc(g.summary || g.title || '')}</p>`,
+          link: g.url || src?.link || '',
+          images: (src?.images && src.images.length)
+            ? src.images
+            : rawMedia.filter(m => m.kind !== 'video').map(m => ({ url: m.url, caption: m.caption || m.name || '', rights: m.rights || 'permission', credit: m.credit || '' })),
+          videos: (src?.videos && src.videos.length)
+            ? src.videos
+            : rawMedia.filter(m => m.kind === 'video'),
+          lenses: src?.lenses || [],
+          publishedAt: g.createdAt || src?.publishedAt || new Date().toISOString(),
+          defaultRights: src?.defaultRights || 'permission',
+          _trReady: src?._trReady || false,
+          _trBlocks: src?._trBlocks || null,
+          _trTitleEs: g.titleEs || src?._trTitleEs || '',
+          _trSummaryEs: g.quoteEs || src?._trSummaryEs || '',
+          _trCaptions: src?._trCaptions || null
+        };
+      });
+      if (activeCandidateWord) {
+        const aw = activeCandidateWord.toLowerCase();
+        gatItems = gatItems.filter(it => `${it.title} ${it.summary} ${it.suggestedWord || ''}`.toLowerCase().includes(aw));
+      }
+      if (q) {
+        gatItems = gatItems.filter(it => `${it.title} ${it.summary} ${it.feedName} ${(it.lenses || []).join(' ')} ${it.protagonist?.name || ''}`.toLowerCase().includes(q));
+      }
+      gatItems.sort((a, b) => {
+        if (a.targetDate && b.targetDate && a.targetDate !== b.targetDate) return a.targetDate.localeCompare(b.targetDate);
+        if (a.targetDate && !b.targetDate) return -1;
+        if (!a.targetDate && b.targetDate) return 1;
+        return new Date(b.publishedAt || 0).getTime() - new Date(a.publishedAt || 0).getTime();
+      });
+      filteredItems = gatItems;
+      if (!filteredItems.some(x => x.id === selectedItemId)) {
+        selectedItemId = filteredItems[0]?.id || null;
+      }
+      return;
+    }
 
     filteredItems = all.filter(it => {
       if (it.origin !== 'vault') {
@@ -893,6 +958,8 @@
     document.getElementById('cntAll').textContent = String(rssOnly.length);
     document.getElementById('cntUnread').textContent = String(rssOnly.filter(i => !state.readIds.includes(i.id)).length);
     document.getElementById('cntSaved').textContent = String(activeVisible.filter(i => state.savedIds.includes(i.id)).length);
+    const cntGatEl = document.getElementById('cntGateras');
+    if (cntGatEl) cntGatEl.textContent = String((state.gateras || []).length);
     document.getElementById('cntVideo').textContent = String(activeVisible.filter(i => (i.videos || []).length > 0).length);
     document.getElementById('cntVaultAll').textContent = String(vaultMediaList.length);
 
@@ -1061,6 +1128,7 @@
       const score = it.origin !== 'vault' ? getItemAlgoScore(it) : null;
       const roleMeta = getItemSourceRole(it);
       const factTime = getItemFactTime(it);
+      const targetBadge = formatTargetDateBadge(it.targetDate);
 
       return `<div class="feed-card ${isSel ? 'selected' : ''}" data-item-id="${esc(it.id)}">
         ${it.videos?.[0] && !it.images?.[0]
@@ -1079,11 +1147,14 @@
           <div class="feed-foot">
             <div class="feed-foot-left">
               <span class="r-badge ${rm.cls}">${rm.short}</span>
+              ${targetBadge ? `<span class="r-badge r-permission tabular" title="Fecha objetivo elegida">${esc(targetBadge)}</span>` : ''}
               ${score !== null ? `<span class="feed-score-pill tabular" title="${esc((it.whimsyReasons || []).join(' · ') || 'Afinidad Whimsy')}">✨ ${score}</span>` : ''}
             </div>
             <div class="feed-foot-right">
               <span class="feed-lens-lbl" title="${esc((it.lenses || [])[0] || '')}">${isSaved ? '★ ' : ''}${esc((it.lenses || [])[0] || '')}</span>
-              ${it.origin !== 'vault' ? `<button type="button" class="btn btn-sm btn-ghost" style="padding:1px 5px;font-size:0.62rem;flex-shrink:0;" data-dismiss-item="${esc(it.id)}" title="Descartar nota">✕</button>` : ''}
+              ${it.origin === 'gatera' && it._gateraId
+                ? `<button type="button" class="btn btn-sm btn-ghost" style="padding:1px 5px;font-size:0.62rem;flex-shrink:0;" data-remove-gatera-id="${esc(it._gateraId)}" title="Sacar de Gateras">✕</button>`
+                : (it.origin !== 'vault' ? `<button type="button" class="btn btn-sm btn-ghost" style="padding:1px 5px;font-size:0.62rem;flex-shrink:0;" data-dismiss-item="${esc(it.id)}" title="Descartar nota">✕</button>` : '')}
             </div>
           </div>
         </div>
@@ -1108,10 +1179,22 @@
       return;
     }
 
-    if (item.origin !== 'vault' && !state.readIds.includes(item.id)) {
+    if (item.origin !== 'vault' && item.origin !== 'gatera' && !state.readIds.includes(item.id)) {
       state.readIds.push(item.id);
       saveState();
       renderRail();
+    }
+
+    const gateraMatch = (state.gateras || []).find(g => (item._gateraId && g.id === item._gateraId) || (g.itemId && g.itemId === item.id));
+    const gatBtn = document.getElementById('btnAddToGateras');
+    if (gatBtn) {
+      gatBtn.textContent = gateraMatch ? '✓ En Gateras' : '🟡 A Gateras';
+      gatBtn.classList.toggle('active', !!gateraMatch);
+    }
+    const dateInput = document.getElementById('preproTargetDate');
+    if (dateInput && lastReaderSyncItemId !== item.id) {
+      lastReaderSyncItemId = item.id;
+      dateInput.value = gateraMatch?.targetDate || item.targetDate || '';
     }
 
     if (extBtn) {
@@ -1474,9 +1557,10 @@
   // ==========================================================
   // PASAR ITEMS, NOTAS Y MEDIOS A MESA DE PRODUCCIÓN
   // ==========================================================
-  async function addNoteWithLangToMesa(item, quoteOverride = '', langChoice = '') {
+  async function addNoteWithLangToMesa(item, quoteOverride = '', langChoice = '', targetDateOverride = '') {
     if (!item) return;
     const mode = langChoice || state.preferredMesaLang || 'es';
+    const targetDate = (targetDateOverride || item.targetDate || document.getElementById('preproTargetDate')?.value || '').trim();
     const rawQuote = cleanPromoText(quoteOverride || item.summary || item.title);
     const detLang = detectItemLang(item);
     const userIdea = ((state.itemNotes || {})[item.id] || '').trim();
@@ -1571,10 +1655,13 @@
       cleanReaderHtml: fullHtmlOrig,
       fullHtmlEs: fullHtmlEs || '',
       trBlocks,
+      targetDate,
       usedInBlockIds: [],
       createdAt: new Date().toISOString()
     };
     state.chosenNotes.unshift(entry);
+    const dateInputEl = document.getElementById('preproTargetDate');
+    if (dateInputEl && !((state.gateras || []).some(g => g.itemId === item.id))) dateInputEl.value = '';
     adjustAlgoBoost(item, 6);
     saveState(detLang !== 'es' && mode !== 'orig' ? '✓ Traducida y pasada a Mesa' : '✓ Pasado a Mesa de Producción');
     if (detLang !== 'es' && mode !== 'orig' && !entry.trBlocks) {
@@ -1628,10 +1715,18 @@
     if (currentMode === 'mesa') renderMesa();
   }
 
-  async function addItemToGateras(item) {
+  async function addItemToGateras(item, targetDateOverride = '') {
     if (!item) return;
-    if (state.gateras.some(g => g.itemId === item.id)) {
-      toast('Ya estaba en Gateras');
+    const targetDate = (targetDateOverride || document.getElementById('preproTargetDate')?.value || '').trim();
+    const existing = state.gateras.find(g => (item._gateraId && g.id === item._gateraId) || (g.itemId && g.itemId === item.id));
+    if (existing) {
+      if (targetDate !== (existing.targetDate || '')) {
+        existing.targetDate = targetDate;
+        saveState(targetDate ? `📅 Fecha guardada en Gateras (${formatTargetDateBadge(targetDate)})` : '📅 Fecha quitada de Gateras');
+        renderAll();
+      } else {
+        toast('Ya estaba en Gateras');
+      }
       return;
     }
     const mode = (readerLangView !== 'orig') ? readerLangView : (state.preferredMesaLang || 'es');
@@ -1667,9 +1762,15 @@
       quoteOriginal: rawSum,
       quoteEs: quoteEs || '',
       url: item.link || '',
+      targetDate,
+      createdAt: new Date().toISOString(),
       medios: media
     });
+    const dateInputEl = document.getElementById('preproTargetDate');
+    if (dateInputEl) dateInputEl.value = '';
     saveState(detLang !== 'es' && mode !== 'orig' ? '🟡 Traducido y cargado en Gateras' : '🟡 Cargado en Gateras (Plan B)');
+    renderRail();
+    renderReaderPane();
     if (currentMode === 'mesa') renderMesa();
   }
 
@@ -1912,7 +2013,7 @@
               </div>
             </div>
             <div class="muted-note" style="display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;">${esc(cleanPromoText((n.baseLangMode !== 'orig' && n.quoteEs) ? n.quoteEs : n.quote))}</div>
-            ${usedBadges.length ? `<div><span class="r-badge r-own_cc0">✓ Usado en Bloque ${esc(usedBadges.join(', '))}</span></div>` : ''}
+            ${(usedBadges.length || n.targetDate) ? `<div style="display:flex;flex-wrap:wrap;gap:4px;">${usedBadges.length ? `<span class="r-badge r-own_cc0">✓ Usado en Bloque ${esc(usedBadges.join(', '))}</span>` : ''}${n.targetDate ? `<span class="r-badge r-permission tabular">${esc(formatTargetDateBadge(n.targetDate))}</span>` : ''}</div>` : ''}
             <div style="display:flex;flex-wrap:wrap;gap:4px;align-items:center;">
               <button type="button" class="btn btn-sm" data-view-note="${idx}" title="Abrir nota completa">👁️ Ver</button>
               <button type="button" class="btn btn-sm btn-sage" data-inject-note="${idx}" title="Sumar al bloque #${selNum}">+ Bloque #${selNum}</button>
@@ -1957,8 +2058,11 @@
       } else {
         const archHtml = arch.map((n, ai) => (
           `<div class="bank-chip-item">
-            <div style="display:flex;justify-content:space-between;gap:6px;align-items:center;">
-              <span class="r-badge r-own_cc0">📦 Archivado</span>
+            <div style="display:flex;justify-content:space-between;gap:6px;align-items:center;flex-wrap:wrap;">
+              <div style="display:flex;gap:4px;align-items:center;flex-wrap:wrap;">
+                <span class="r-badge r-own_cc0">📦 Archivado</span>
+                ${n.targetDate ? `<span class="r-badge r-permission tabular">${esc(formatTargetDateBadge(n.targetDate))}</span>` : ''}
+              </div>
               <span style="font-size:0.62rem;color:var(--muted);">${esc(n.sourceName || '')}</span>
             </div>
             <div style="font-size:0.72rem;font-weight:800;line-height:1.25;">${esc(n.title)}</div>
@@ -1971,8 +2075,11 @@
         )).join('');
         const gatHtml = gat.map((g, gi) => (
           `<div class="bank-chip-item">
-            <div style="display:flex;justify-content:space-between;gap:6px;align-items:center;">
-              <span class="r-badge r-permission">🟡 Plan B (Gateras)</span>
+            <div style="display:flex;justify-content:space-between;gap:6px;align-items:center;flex-wrap:wrap;">
+              <div style="display:flex;gap:4px;align-items:center;flex-wrap:wrap;">
+                <span class="r-badge r-permission">🟡 Plan B (Gateras)</span>
+                ${g.targetDate ? `<span class="r-badge r-permission tabular">${esc(formatTargetDateBadge(g.targetDate))}</span>` : ''}
+              </div>
               <span style="font-size:0.62rem;color:var(--muted);">${esc(g.sourceName || '')}</span>
             </div>
             <div style="font-size:0.72rem;font-weight:800;line-height:1.25;">${esc(g.title)}</div>
@@ -2197,7 +2304,7 @@
       };
       el.innerHTML = `
         <div class="preview-16x9-frame" id="inspPreviewWrap">
-          <iframe id="inspPreviewIframe" src="obs-salida.html?preview=1&v=20261210d"></iframe>
+          <iframe id="inspPreviewIframe" src="obs-salida.html?preview=1&v=20261211a"></iframe>
         </div>
         <button type="button" class="btn btn-coral btn-sm" id="btnInspPushPreview">Proyectar bloque elegido en previa y OBS</button>
         <div style="border-top:1px solid var(--border);padding-top:10px;display:flex;flex-direction:column;gap:6px;">
@@ -2480,7 +2587,10 @@
         ? state.gateras.map((g, gi) => (
           `<div class="cabin-panel">
             <div style="font-size:0.74rem;font-weight:800;">${esc(g.title)}</div>
-            <div class="muted-note">${esc(g.sourceName)}</div>
+            <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+              <span class="muted-note">${esc(g.sourceName)}</span>
+              ${g.targetDate ? `<span class="r-badge r-permission tabular">${esc(formatTargetDateBadge(g.targetDate))}</span>` : ''}
+            </div>
             <button type="button" class="btn btn-sand btn-sm" data-launch-gatera="${gi}">🚀 Mandar al aire ahora</button>
           </div>`
         )).join('')
@@ -2945,6 +3055,119 @@
       switchMode('mesa');
     });
 
+    document.getElementById('btnNewDay')?.addEventListener('click', () => {
+      const todayStr = new Date().toLocaleDateString('es-UY', { day: '2-digit', month: 'short' }).toUpperCase();
+      const raw = prompt(
+        '🌅 Arrancar Nuevo Día\n\nSe archiva SOLO lo que ya usaste en algún bloque del episodio actual.\nSe conservan tus notas sin usar, fotos elegidas, Gateras y Mi Mediateca.\n\nPalabra rectora o tema de hoy:',
+        `${todayStr} · NUEVO`
+      );
+      if (raw === null) return;
+      const word = (raw.trim() || `${todayStr} · NUEVO`).toUpperCase().slice(0, 24);
+      const prev = getActiveProgram();
+      if (prev && !prev.closedAt) {
+        prev.closedAt = new Date().toISOString();
+        if (!String(prev.nombrePrograma || '').startsWith('✓ ')) {
+          prev.nombrePrograma = `✓ ${prev.nombrePrograma || prev.palabraRectora} (${todayStr})`;
+        }
+      }
+
+      const keptNotes = [];
+      let archivedCount = 0;
+      const existingArchIds = new Set((state.archivedNotes || []).map(a => a.id));
+      for (const n of (state.chosenNotes || [])) {
+        if ((n.usedInBlockIds || []).length > 0) {
+          archivedCount += 1;
+          if (!existingArchIds.has(n.id)) {
+            state.archivedNotes.unshift({
+              ...n,
+              archivedFromProgram: prev?.nombrePrograma || '',
+              archivedAt: new Date().toISOString()
+            });
+            existingArchIds.add(n.id);
+          }
+        } else {
+          keptNotes.push(n);
+        }
+      }
+      state.chosenNotes = keptNotes;
+
+      if (recInterval) { clearInterval(recInterval); recInterval = null; }
+      recTimerRunning = false;
+      recSeconds = 0;
+      clipMarkers = [];
+      openClipIn = null;
+      chaptersRecorded = [];
+      currentCenterMedia = null;
+      currentRightMedia = null;
+      currentGuestCard = null;
+      activeBumper = false;
+      cabinBlockIdx = 0;
+      try {
+        AudioEngine.fadeStop(0.25);
+        AudioEngine.stopGuest();
+        AudioEngine.cancelMacros();
+        AudioEngine.stopCart();
+      } catch {}
+
+      const mkId = (suf) => `blk-${Date.now().toString(36)}-${suf}`;
+      const newProg = {
+        episodioId: 'whimsy-' + Date.now().toString(36),
+        nombrePrograma: `Episodio · ${word}`,
+        palabraRectora: word,
+        tituloYoutube: `${word}: mesa polifónica | Whimsy POV`,
+        modoComercial: false,
+        mecenasNombre: '',
+        episodeTrackIds: [...(prev?.episodeTrackIds || ['A-7', 'A-2', 'B-4', 'B-9', 'A-0', 'A-4'])],
+        bloques: [
+          {
+            id: mkId('1'),
+            tipo: 'apertura',
+            titulo: `Apertura · ${word}`,
+            duracionSeg: 60,
+            cifraMonumental: word,
+            genderRef: null,
+            pistaId: 'A-7',
+            disenoSonoro: Editorial.DEFAULT_SOUND_DESIGN_BY_TYPE?.apertura || 'Voz en seco → Barrida F1',
+            guion: '',
+            medios: []
+          },
+          {
+            id: mkId('2'),
+            tipo: 'lente_cultura',
+            titulo: 'Bloque central · Tema 1',
+            duracionSeg: 240,
+            cifraMonumental: word,
+            genderRef: null,
+            pistaId: 'A-2',
+            disenoSonoro: Editorial.DEFAULT_SOUND_DESIGN_BY_TYPE?.lente_cultura || 'Barrida → cama suave -22 dB',
+            guion: '',
+            medios: []
+          },
+          {
+            id: mkId('3'),
+            tipo: 'cierre',
+            titulo: 'Cierre + Pregunta',
+            duracionSeg: 90,
+            cifraMonumental: word,
+            genderRef: null,
+            pistaId: 'B-9',
+            disenoSonoro: Editorial.DEFAULT_SOUND_DESIGN_BY_TYPE?.cierre || 'Silencio 1,5s → firma oficial',
+            guion: '',
+            medios: []
+          }
+        ]
+      };
+      state.programs.unshift(newProg);
+      state.activeProgramId = newProg.episodioId;
+      selectedBlockId = newProg.bloques[0].id;
+      AudioEngine.setLicenseMode('pilot');
+      AudioEngine.setEpisodeTracks(newProg.episodeTrackIds);
+      syncLicenseSwitchUI();
+      saveState(`🌅 Nuevo día listo · ${archivedCount} usadas archivadas, ${keptNotes.length} en Mesa y ${(state.gateras || []).length} en Gateras`);
+      renderAll();
+      pushToObsFromBlock(newProg.bloques[0]);
+    });
+
     document.getElementById('btnNewBlankEpisode').addEventListener('click', () => {
       const raw = prompt('Palabra rectora o tema de tu episodio en blanco:', 'ABUNDANCIA');
       if (raw === null) return;
@@ -3003,6 +3226,119 @@
       saveState('✓ Episodio en blanco listo');
       renderAll();
       switchMode('mesa');
+    });
+
+    document.getElementById('btnNewDay')?.addEventListener('click', () => {
+      const todayStr = new Date().toLocaleDateString('es-UY', { day: '2-digit', month: 'short' }).toUpperCase();
+      const raw = prompt(
+        '🌅 Arrancar Nuevo Día\n\nSe archiva SOLO lo que ya usaste en algún bloque del episodio actual.\nSe conservan tus notas sin usar, fotos elegidas, Gateras y Mi Mediateca.\n\nPalabra rectora o tema de hoy:',
+        `${todayStr} · NUEVO`
+      );
+      if (raw === null) return;
+      const word = (raw.trim() || `${todayStr} · NUEVO`).toUpperCase().slice(0, 24);
+      const prev = getActiveProgram();
+      if (prev && !prev.closedAt) {
+        prev.closedAt = new Date().toISOString();
+        if (!String(prev.nombrePrograma || '').startsWith('✓ ')) {
+          prev.nombrePrograma = `✓ ${prev.nombrePrograma || prev.palabraRectora} (${todayStr})`;
+        }
+      }
+
+      const keptNotes = [];
+      let archivedCount = 0;
+      const existingArchIds = new Set((state.archivedNotes || []).map(a => a.id));
+      for (const n of (state.chosenNotes || [])) {
+        if ((n.usedInBlockIds || []).length > 0) {
+          archivedCount += 1;
+          if (!existingArchIds.has(n.id)) {
+            state.archivedNotes.unshift({
+              ...n,
+              archivedFromProgram: prev?.nombrePrograma || '',
+              archivedAt: new Date().toISOString()
+            });
+            existingArchIds.add(n.id);
+          }
+        } else {
+          keptNotes.push(n);
+        }
+      }
+      state.chosenNotes = keptNotes;
+
+      if (recInterval) { clearInterval(recInterval); recInterval = null; }
+      recTimerRunning = false;
+      recSeconds = 0;
+      clipMarkers = [];
+      openClipIn = null;
+      chaptersRecorded = [];
+      currentCenterMedia = null;
+      currentRightMedia = null;
+      currentGuestCard = null;
+      activeBumper = false;
+      cabinBlockIdx = 0;
+      try {
+        AudioEngine.fadeStop(0.25);
+        AudioEngine.stopGuest();
+        AudioEngine.cancelMacros();
+        AudioEngine.stopCart();
+      } catch {}
+
+      const mkId = (suf) => `blk-${Date.now().toString(36)}-${suf}`;
+      const newProg = {
+        episodioId: 'whimsy-' + Date.now().toString(36),
+        nombrePrograma: `Episodio · ${word}`,
+        palabraRectora: word,
+        tituloYoutube: `${word}: mesa polifónica | Whimsy POV`,
+        modoComercial: false,
+        mecenasNombre: '',
+        episodeTrackIds: [...(prev?.episodeTrackIds || ['A-7', 'A-2', 'B-4', 'B-9', 'A-0', 'A-4'])],
+        bloques: [
+          {
+            id: mkId('1'),
+            tipo: 'apertura',
+            titulo: `Apertura · ${word}`,
+            duracionSeg: 60,
+            cifraMonumental: word,
+            genderRef: null,
+            pistaId: 'A-7',
+            disenoSonoro: Editorial.DEFAULT_SOUND_DESIGN_BY_TYPE?.apertura || 'Voz en seco → Barrida F1',
+            guion: '',
+            medios: []
+          },
+          {
+            id: mkId('2'),
+            tipo: 'lente_cultura',
+            titulo: 'Bloque central · Tema 1',
+            duracionSeg: 240,
+            cifraMonumental: word,
+            genderRef: null,
+            pistaId: 'A-2',
+            disenoSonoro: Editorial.DEFAULT_SOUND_DESIGN_BY_TYPE?.lente_cultura || 'Barrida → cama suave -22 dB',
+            guion: '',
+            medios: []
+          },
+          {
+            id: mkId('3'),
+            tipo: 'cierre',
+            titulo: 'Cierre + Pregunta',
+            duracionSeg: 90,
+            cifraMonumental: word,
+            genderRef: null,
+            pistaId: 'B-9',
+            disenoSonoro: Editorial.DEFAULT_SOUND_DESIGN_BY_TYPE?.cierre || 'Silencio 1,5s → firma oficial',
+            guion: '',
+            medios: []
+          }
+        ]
+      };
+      state.programs.unshift(newProg);
+      state.activeProgramId = newProg.episodioId;
+      selectedBlockId = newProg.bloques[0].id;
+      AudioEngine.setLicenseMode('pilot');
+      AudioEngine.setEpisodeTracks(newProg.episodeTrackIds);
+      syncLicenseSwitchUI();
+      saveState(`🌅 Nuevo día listo · ${archivedCount} usadas archivadas, ${keptNotes.length} en Mesa y ${(state.gateras || []).length} en Gateras`);
+      renderAll();
+      pushToObsFromBlock(newProg.bloques[0]);
     });
 
     document.getElementById('btnLicensePilot').addEventListener('click', () => {
@@ -3141,6 +3477,15 @@
     });
 
     document.getElementById('radarListScroll').addEventListener('click', (e) => {
+      const remG = e.target.closest('[data-remove-gatera-id]');
+      if (remG) {
+        e.stopPropagation();
+        const gid = remG.dataset.removeGateraId;
+        state.gateras = (state.gateras || []).filter(g => g.id !== gid);
+        saveState('✕ Sacado de Gateras');
+        renderAll();
+        return;
+      }
       const dis = e.target.closest('[data-dismiss-item]');
       if (dis) {
         e.stopPropagation();
@@ -3350,6 +3695,17 @@
     document.getElementById('btnAddToGateras').addEventListener('click', () => {
       const it = filteredItems.find(x => x.id === selectedItemId);
       if (it) addItemToGateras(it);
+    });
+    document.getElementById('preproTargetDate')?.addEventListener('change', (e) => {
+      const it = filteredItems.find(x => x.id === selectedItemId);
+      if (!it) return;
+      const newDate = (e.target.value || '').trim();
+      const gMatch = (state.gateras || []).find(g => (it._gateraId && g.id === it._gateraId) || (g.itemId && g.itemId === it.id));
+      if (gMatch) {
+        gMatch.targetDate = newDate;
+        saveState(newDate ? `📅 Fecha en Gateras: ${formatTargetDateBadge(newDate)}` : '📅 Fecha quitada de Gateras');
+        renderAll();
+      }
     });
     document.getElementById('btnDismissItem').addEventListener('click', () => {
       if (selectedItemId) dismissItem(selectedItemId);
@@ -3749,6 +4105,7 @@
             quoteEs: g.quoteEs || '',
             url: g.url || '',
             lenses: [],
+            targetDate: g.targetDate || '',
             images: g.medios || [],
             usedInBlockIds: [],
             createdAt: new Date().toISOString()

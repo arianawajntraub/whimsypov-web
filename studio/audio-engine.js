@@ -160,19 +160,23 @@
     if (!Vault) return;
     const allMedia = await Vault.listMedia('ALL');
     customTracks = allMedia
-      .filter(m => m.kind === 'audio' && m.folder === 'Música Comercial')
-      .map(m => ({
-        id: m.id,
-        rack: 'COM',
-        title: m.name.replace(/\.[^.]+$/, ''),
-        mood: 'Licencia comercial propia',
-        bpm: '—',
-        duration: 'Local',
-        file: m.url,
-        license: 'commercial_owned',
-        credit: m.credit || `Music: ${m.name}`,
-        isVault: true
-      }));
+      .filter(m => m.kind === 'audio' && (m.folder === 'Música Comercial' || m.folder === 'Música Sin Sponsor (mobygratis)'))
+      .map(m => {
+        const cleanTitle = m.name.replace(/\.[^.]+$/, '');
+        const isMobyCustom = m.folder === 'Música Sin Sponsor (mobygratis)';
+        return {
+          id: m.id,
+          rack: isMobyCustom ? 'MOB' : 'COM',
+          title: cleanTitle,
+          mood: isMobyCustom ? 'Sin sponsor (subida propia)' : 'Licencia comercial propia',
+          bpm: '—',
+          duration: 'Local',
+          file: m.url,
+          license: isMobyCustom ? 'mobygratis_noncommercial' : 'commercial_owned',
+          credit: isMobyCustom ? `Music: ${cleanTitle} provided by mobygratis` : (m.credit || `Music: ${cleanTitle}`),
+          isVault: true
+        };
+      });
 
     // Precargar placas de barrida guardadas en IndexedDB
     const savedCarts = await Vault.listCartSlots();

@@ -10,11 +10,11 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="studio/studio.css?v=20261210d">
-  <script src="studio/vault.js?v=20261210d" defer></script>
-  <script src="studio/audio-engine.js?v=20261210d" defer></script>
-  <script src="studio/editorial.js?v=20261210d" defer></script>
-  <script src="studio/app.js?v=20261210d" defer></script>
+  <link rel="stylesheet" href="studio/studio.css?v=20261211a">
+  <script src="studio/vault.js?v=20261211a" defer></script>
+  <script src="studio/audio-engine.js?v=20261211a" defer></script>
+  <script src="studio/editorial.js?v=20261211a" defer></script>
+  <script src="studio/app.js?v=20261211a" defer></script>
 </head>
 <body class="notranslate" translate="no">
   <!-- TOPBAR UNIFICADA (48px) -->
@@ -25,6 +25,7 @@
       <span class="tb-sep"></span>
       <select id="programSelect" class="tb-select" title="Programa activo"></select>
       <button type="button" id="btnNewProgram" class="btn btn-sm" title="Crear nuevo programa">+</button>
+      <button type="button" id="btnNewDay" class="btn btn-sand btn-sm" title="Cerrar el día: archiva solo lo ya usado, conserva lo que no usaste y Gateras, y arranca episodio nuevo en 00:00">🌅 Nuevo día</button>
       <div class="license-switch" title="Cambiar según tengas o no auspiciante en el episodio">
         <button type="button" id="btnLicensePilot" class="active-pilot" title="Episodio gratuito sin auspiciantes ni monetización: podés usar tus pistas de mobygratis">Sin sponsor (mobygratis)</button>
         <button type="button" id="btnLicenseCommercial" title="Episodio con auspiciante, monetización o radio comercial: bloquea pistas gratuitas no comerciales">Con sponsor / Radio</button>
@@ -61,6 +62,7 @@
           <button type="button" class="rail-btn active" data-filter="all"><span class="lbl">Todo el radar</span><span class="pill-cnt tabular" id="cntAll">0</span></button>
           <button type="button" class="rail-btn" data-filter="unread"><span class="lbl">Sin leer</span><span class="pill-cnt tabular" id="cntUnread">0</span></button>
           <button type="button" class="rail-btn" data-filter="saved"><span class="lbl">★ Guardados</span><span class="pill-cnt tabular" id="cntSaved">0</span></button>
+          <button type="button" class="rail-btn" data-filter="gateras"><span class="lbl">🟡 Gateras</span><span class="pill-cnt tabular" id="cntGateras">0</span></button>
           <button type="button" class="rail-btn" data-filter="with_video"><span class="lbl">Con video</span><span class="pill-cnt tabular" id="cntVideo">0</span></button>
         </div>
 
@@ -121,6 +123,7 @@
           </div>
           <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
             <button type="button" id="btnSaveToggle" class="btn btn-sm">★ Guardar</button>
+            <input type="date" id="preproTargetDate" class="tb-select" title="Fecha objetivo opcional al guardar en Gateras o pasar a Mesa" style="font-size:0.66rem;padding:2px 6px;width:auto;">
             <button type="button" id="btnAddToGateras" class="btn btn-sand btn-sm">🟡 A Gateras</button>
             <select id="mesaLangSelect" class="tb-select" title="Idioma base al pasar esta nota a la Mesa" style="font-size:0.68rem;">
               <option value="es">Pasar en: Español</option>
@@ -223,7 +226,7 @@
             </div>
           </div>
           <div class="cabin-monitor-wrap" id="cabinMonitorWrap">
-            <iframe id="cabinMonitorIframe" src="obs-salida.html?preview=1&v=20261210d"></iframe>
+            <iframe id="cabinMonitorIframe" src="obs-salida.html?preview=1&v=20261211a"></iframe>
             <div id="ghost9x16Guide" class="ghost-9x16-guide on"></div>
           </div>
           <div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:6px;">

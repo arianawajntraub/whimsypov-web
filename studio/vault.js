@@ -9,7 +9,8 @@
     'Videos y Loops',
     'Archivo ARIS2',
     'Notas al Margen',
-    'Música Comercial'
+    'Música Comercial',
+    'Música Sin Sponsor (mobygratis)'
   ];
 
   // Activos propios y permisos reales verificados dentro del repositorio
