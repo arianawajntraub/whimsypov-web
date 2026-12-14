@@ -15,6 +15,7 @@
 
   // Activos propios y permisos reales verificados dentro del repositorio
   const SEED_ASSETS = [
+    { id: 'seed-apertura-whimsy-12s', name: '🎬 Apertura Whimsy · Contraste (12s · con música)', folder: 'Videos y Loops', kind: 'video', url: 'loops/apertura_whimsy_contraste_16x9.mp4', rights: 'own_cc0', credit: 'Apertura Whimsy POV · Music: hollywood provided by mobygratis', noDerivatives: true },
     { id: 'seed-aris-varda', name: 'Agnès Varda y JR (Mural archivo propio)', folder: 'Archivo ARIS2', kind: 'image', url: 'evidencias/aris_agnes_varda_jr.jpg', rights: 'own_cc0', credit: 'Archivo Whimsy POV', noDerivatives: false },
     { id: 'seed-aris-botanica', name: 'Botánica Field Museum 1964', folder: 'Archivo ARIS2', kind: 'image', url: 'evidencias/aris_botanica_fieldmuseum.jpg', rights: 'own_cc0', credit: 'Archivo Whimsy POV', noDerivatives: false },
     { id: 'seed-aris-cuaderno', name: 'Cuaderno boceto', folder: 'Archivo ARIS2', kind: 'image', url: 'evidencias/aris_cuaderno_boceto.jpg', rights: 'own_cc0', credit: 'Archivo Whimsy POV', noDerivatives: false },

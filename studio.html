@@ -10,11 +10,11 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="studio/studio.css?v=20261211a">
-  <script src="studio/vault.js?v=20261211a" defer></script>
-  <script src="studio/audio-engine.js?v=20261211a" defer></script>
-  <script src="studio/editorial.js?v=20261211a" defer></script>
-  <script src="studio/app.js?v=20261211a" defer></script>
+  <link rel="stylesheet" href="studio/studio.css?v=20261213a">
+  <script src="studio/vault.js?v=20261213a" defer></script>
+  <script src="studio/audio-engine.js?v=20261213a" defer></script>
+  <script src="studio/editorial.js?v=20261213a" defer></script>
+  <script src="studio/app.js?v=20261213a" defer></script>
 </head>
 <body class="notranslate" translate="no">
   <!-- TOPBAR UNIFICADA (48px) -->
@@ -226,10 +226,11 @@
             </div>
           </div>
           <div class="cabin-monitor-wrap" id="cabinMonitorWrap">
-            <iframe id="cabinMonitorIframe" src="obs-salida.html?preview=1&v=20261211a"></iframe>
+            <iframe id="cabinMonitorIframe" src="obs-salida.html?preview=1&v=20261213a"></iframe>
             <div id="ghost9x16Guide" class="ghost-9x16-guide on"></div>
           </div>
           <div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:6px;">
+            <button type="button" id="btnPlayOpeningAir" class="btn btn-coral btn-sm" title="Lanzar apertura audiovisual de 12s a pantalla completa 16:9 con música (vuelve sola al terminar)">🎬 Apertura (12s)</button>
             <button type="button" class="btn btn-sm cam-mode-btn" data-cam="loop">Fondo Loop</button>
             <button type="button" class="btn btn-sm cam-mode-btn" data-cam="obs-alpha">Cámara OBS 1080p</button>
             <button type="button" class="btn btn-sm cam-mode-btn" data-cam="split">Split 9:16</button>

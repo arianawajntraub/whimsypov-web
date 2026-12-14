@@ -577,7 +577,7 @@
     <!-- CINE 16:9 -->
     <div class="cinema-layer-16x9" id="cinemaLayer16x9">
       <img id="cinemaImg" src="" alt="" style="display:none;">
-      <video id="cinemaVid" controls autoplay playsinline style="display:none;"></video>
+      <video id="cinemaVid" autoplay muted playsinline style="display:none;"></video>
     </div>
 
     <!-- BUMPER / PLACA LIMPIA -->
@@ -726,6 +726,7 @@
 
       let lastCenterUrl = '';
       let lastRightUrl = '';
+      let lastCinemaToken = null;
       function runLayerTransition(el, mode, noDerivatives, allowWipe) {
         if (!el || mode === 'cut') return;
         const chosen = (mode === 'zoom' && noDerivatives) ? 'fade' : mode;
@@ -839,7 +840,17 @@
         const cVid = document.getElementById('cinemaVid');
         if (camMode === 'cine-16x9' && s.centerMedia) {
           await renderMediaSlot(s.centerMedia, cImg, cVid, document.getElementById('cinemaLayer16x9'), null);
+          if (s.centerMedia.kind === 'video') {
+            cVid.loop = s.centerMedia.loop !== false;
+            cVid.muted = true;
+            if (s.centerMedia.restartToken && s.centerMedia.restartToken !== lastCinemaToken) {
+              lastCinemaToken = s.centerMedia.restartToken;
+              try { cVid.currentTime = 0; } catch {}
+              cVid.play().catch(() => {});
+            }
+          }
         } else {
+          lastCinemaToken = null;
           cVid.pause();
           cVid.removeAttribute('src');
           cImg.style.display = 'none';

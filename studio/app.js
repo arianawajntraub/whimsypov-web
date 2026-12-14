@@ -487,6 +487,7 @@
   let preproIdeaCollapsed = false;
   let placaModalCtx = null;
   let cartVisualTimer = null;
+  let openingPlayback = null;
 
   function loadState() {
     try {
@@ -2304,7 +2305,7 @@
       };
       el.innerHTML = `
         <div class="preview-16x9-frame" id="inspPreviewWrap">
-          <iframe id="inspPreviewIframe" src="obs-salida.html?preview=1&v=20261211a"></iframe>
+          <iframe id="inspPreviewIframe" src="obs-salida.html?preview=1&v=20261213a"></iframe>
         </div>
         <button type="button" class="btn btn-coral btn-sm" id="btnInspPushPreview">Proyectar bloque elegido en previa y OBS</button>
         <div style="border-top:1px solid var(--border);padding-top:10px;display:flex;flex-direction:column;gap:6px;">
@@ -2951,6 +2952,97 @@
     pushToObsFromBlock(blk);
   }
 
+  function stopOpeningAir(restore = true) {
+    const cur = openingPlayback;
+    openingPlayback = null;
+    if (cur) {
+      if (cur.intervalId) clearInterval(cur.intervalId);
+      if (cur.safetyTimer) clearTimeout(cur.safetyTimer);
+      if (cur.audioEl) {
+        try { cur.audioEl.pause(); cur.audioEl.removeAttribute('src'); } catch {}
+      }
+      if (restore) {
+        activeCamMode = cur.prevCamMode || 'loop';
+        currentCenterMedia = cur.prevCenterMedia || null;
+      }
+    }
+    const btn = document.getElementById('btnPlayOpeningAir');
+    if (btn) {
+      btn.textContent = '🎬 Apertura (12s)';
+      btn.classList.remove('active');
+    }
+    if (restore) {
+      renderCabina();
+      pushToObs();
+    }
+  }
+
+  function toggleOpeningAir() {
+    if (openingPlayback) {
+      stopOpeningAir(true);
+      toast('⏹ Apertura detenida');
+      return;
+    }
+    try { AudioEngine.fadeStop(0.25); } catch {}
+    const prevCamMode = activeCamMode;
+    const prevCenterMedia = currentCenterMedia;
+    activeCamMode = 'cine-16x9';
+    activeBumper = false;
+    currentCenterMedia = {
+      id: 'seed-apertura-whimsy-12s',
+      kind: 'video',
+      url: 'loops/apertura_whimsy_contraste_16x9.mp4',
+      name: 'Apertura Whimsy · Contraste (12s)',
+      rights: 'own_cc0',
+      credit: 'Apertura Whimsy POV · Music: hollywood provided by mobygratis',
+      noDerivatives: true,
+      loop: false,
+      restartToken: Date.now()
+    };
+
+    const audioEl = document.createElement('video');
+    audioEl.src = 'loops/apertura_whimsy_contraste_16x9.mp4';
+    audioEl.muted = false;
+    audioEl.volume = 1.0;
+    audioEl.playsInline = true;
+    audioEl.preload = 'auto';
+
+    let remaining = 12;
+    const btn = document.getElementById('btnPlayOpeningAir');
+    if (btn) {
+      btn.classList.add('active');
+      btn.textContent = `⏹ Apertura (${remaining}s)`;
+    }
+
+    const intervalId = setInterval(() => {
+      remaining -= 1;
+      if (btn && openingPlayback) {
+        btn.textContent = remaining > 0 ? `⏹ Apertura (${remaining}s)` : '⏹ Volviendo...';
+      }
+    }, 1000);
+
+    const finish = () => {
+      if (!openingPlayback) return;
+      stopOpeningAir(true);
+      toast('✓ Apertura terminada · ya estás al aire');
+    };
+    const safetyTimer = setTimeout(finish, 12600);
+    audioEl.onended = finish;
+
+    openingPlayback = { audioEl, intervalId, safetyTimer, prevCamMode, prevCenterMedia };
+    audioEl.play().catch(() => {});
+
+    renderCabina();
+    pushToObs({
+      headline: 'Apertura · Whimsy POV',
+      kicker: 'WHIMSY POV · APERTURA',
+      fact: 'Contraste Whimsy · Punta del Este',
+      musicCredit: 'Music: hollywood provided by mobygratis',
+      bpm: '120'
+    });
+    toast('🎬 Apertura al aire (12s)');
+  }
+
   function triggerNotaAlMargen() {
     const prog = getActiveProgram();
     const blk = prog.bloques[cabinBlockIdx] || prog.bloques.find(b => b.tipo === 'nota_al_margen');
@@ -3102,6 +3194,7 @@
       currentGuestCard = null;
       activeBumper = false;
       cabinBlockIdx = 0;
+      if (openingPlayback) stopOpeningAir(false);
       try {
         AudioEngine.fadeStop(0.25);
         AudioEngine.stopGuest();
@@ -3275,6 +3368,7 @@
       currentGuestCard = null;
       activeBumper = false;
       cabinBlockIdx = 0;
+      if (openingPlayback) stopOpeningAir(false);
       try {
         AudioEngine.fadeStop(0.25);
         AudioEngine.stopGuest();
@@ -4582,6 +4676,8 @@
     });
 
     // MODO 3: CABINA DE AIRE
+    document.getElementById('btnPlayOpeningAir')?.addEventListener('click', toggleOpeningAir);
+
     document.getElementById('btnToggleGhostGuide').addEventListener('click', () => {
       const g = document.getElementById('ghost9x16Guide');
       g.classList.toggle('on');
@@ -4590,6 +4686,7 @@
 
     document.querySelectorAll('.cam-mode-btn').forEach(btn => {
       btn.addEventListener('click', () => {
+        if (openingPlayback) stopOpeningAir(false);
         activeCamMode = btn.dataset.cam;
         activeBumper = false;
         if (activeCamMode === 'loop') {
