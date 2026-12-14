@@ -2,7 +2,165 @@
   const { Vault, AudioEngine, Editorial } = window.WhimsyStudio;
   const STORAGE_KEY = 'whimsy_studio_v10_state';
   const LIVE_KEY = 'whimsy_live_v10';
+  const OBS_PEER_ID = 'whimsy-pov-obs-ariana-v10';
   const busV10 = ('BroadcastChannel' in window) ? new BroadcastChannel('whimsy_studio_v10') : null;
+
+  let obsPeer = null;
+  let obsConn = null;
+  let obsConnected = false;
+  let lastObsPayload = null;
+  let obsRetryTimer = null;
+  let lastGuestWaveAt = 0;
+  const peerDataUrlCache = new Map();
+
+  function updateObsStatusBadge(connected) {
+    obsConnected = !!connected;
+    const btn = document.getElementById('btnOpenObs');
+    if (!btn) return;
+    if (obsConnected) {
+      btn.textContent = '📺 OBS ● Vivo';
+      btn.style.background = '#6FA397';
+      btn.style.color = '#0C0B0A';
+      btn.style.borderColor = '#6FA397';
+      btn.title = 'Puente en vivo conectado con tu escena Pantalla Whimsy en OBS';
+    } else {
+      btn.textContent = '📺 OBS';
+      btn.style.background = '';
+      btn.style.color = '';
+      btn.style.borderColor = '';
+      btn.title = 'Abrir monitor OBS (se enlaza automático cuando OBS está abierto)';
+    }
+  }
+
+  async function blobImageToCompactDataUrl(blobUrl) {
+    if (!blobUrl || !String(blobUrl).startsWith('blob:')) return '';
+    if (peerDataUrlCache.has(blobUrl)) return peerDataUrlCache.get(blobUrl);
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const maxW = 1080;
+          const scale = img.naturalWidth > maxW ? (maxW / img.naturalWidth) : 1;
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+          canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          const dataUrl = canvas.toDataURL('image/jpeg', 0.82);
+          peerDataUrlCache.set(blobUrl, dataUrl);
+          resolve(dataUrl);
+        } catch { resolve(''); }
+      };
+      img.onerror = () => resolve('');
+      img.src = blobUrl;
+    });
+  }
+
+  async function preparePeerPayload(payload) {
+    const cloned = { ...payload };
+    for (const slot of ['centerMedia', 'rightMedia']) {
+      const m = cloned[slot];
+      if (m && m.kind === 'image' && m.url && String(m.url).startsWith('blob:') && !m.peerDataUrl) {
+        const dataUrl = await blobImageToCompactDataUrl(m.url);
+        if (dataUrl) cloned[slot] = { ...m, peerDataUrl: dataUrl };
+      }
+    }
+    return cloned;
+  }
+
+  async function sendToObsPeer(msg) {
+    if (!obsConn || !obsConn.open || !msg) return;
+    try {
+      if (msg.type === 'OBS_STATE' && msg.payload) {
+        const prepared = await preparePeerPayload(msg.payload);
+        if (obsConn && obsConn.open) obsConn.send({ type: 'OBS_STATE', payload: prepared });
+      } else {
+        obsConn.send(msg);
+      }
+    } catch {}
+  }
+
+  function scheduleObsReconnect() {
+    clearTimeout(obsRetryTimer);
+    obsRetryTimer = setTimeout(dialObsPeer, 3500);
+  }
+
+  function dialObsPeer() {
+    if (obsConn && obsConn.open) return;
+    if (!obsPeer || obsPeer.destroyed) {
+      connectObsPeer();
+      return;
+    }
+    if (obsPeer.disconnected) {
+      try { obsPeer.reconnect(); } catch {}
+      scheduleObsReconnect();
+      return;
+    }
+    if (!obsPeer.open) {
+      scheduleObsReconnect();
+      return;
+    }
+    try {
+      const conn = obsPeer.connect(OBS_PEER_ID, { reliable: true });
+      obsConn = conn;
+      conn.on('open', () => {
+        updateObsStatusBadge(true);
+        if (lastObsPayload) sendToObsPeer({ type: 'OBS_STATE', payload: lastObsPayload });
+      });
+      conn.on('data', (msg) => {
+        if (msg?.type === 'OBS_HELLO' && !obsConnected) {
+          updateObsStatusBadge(true);
+          if (lastObsPayload) sendToObsPeer({ type: 'OBS_STATE', payload: lastObsPayload });
+        }
+      });
+      conn.on('close', () => {
+        if (obsConn === conn) obsConn = null;
+        updateObsStatusBadge(false);
+        scheduleObsReconnect();
+      });
+      conn.on('error', () => {
+        if (obsConn === conn) obsConn = null;
+        updateObsStatusBadge(false);
+        scheduleObsReconnect();
+      });
+    } catch {
+      scheduleObsReconnect();
+    }
+  }
+
+  function connectObsPeer() {
+    if (typeof window.Peer !== 'function') {
+      clearTimeout(obsRetryTimer);
+      obsRetryTimer = setTimeout(connectObsPeer, 500);
+      return;
+    }
+    if (obsPeer && !obsPeer.destroyed) {
+      dialObsPeer();
+      return;
+    }
+    try {
+      obsPeer = new window.Peer({ debug: 0 });
+    } catch {
+      scheduleObsReconnect();
+      return;
+    }
+    obsPeer.on('open', () => {
+      dialObsPeer();
+    });
+    obsPeer.on('disconnected', () => {
+      updateObsStatusBadge(false);
+      scheduleObsReconnect();
+    });
+    obsPeer.on('error', (err) => {
+      updateObsStatusBadge(false);
+      if (err && err.type === 'peer-unavailable') {
+        obsConn = null;
+        scheduleObsReconnect();
+        return;
+      }
+      scheduleObsReconnect();
+    });
+  }
 
   const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
@@ -698,6 +856,7 @@
     renderAll();
     syncLicenseSwitchUI();
     pushToObs();
+    connectObsPeer();
 
     AudioEngine.onTelemetry(handleAudioTelemetry);
     AudioEngine.onStatus(({ msg }) => toast(msg));
@@ -2305,7 +2464,7 @@
       };
       el.innerHTML = `
         <div class="preview-16x9-frame" id="inspPreviewWrap">
-          <iframe id="inspPreviewIframe" src="obs-salida.html?preview=1&v=20261213a"></iframe>
+          <iframe id="inspPreviewIframe" src="obs-salida.html?preview=1&v=20261214a"></iframe>
         </div>
         <button type="button" class="btn btn-coral btn-sm" id="btnInspPushPreview">Proyectar bloque elegido en previa y OBS</button>
         <div style="border-top:1px solid var(--border);padding-top:10px;display:flex;flex-direction:column;gap:6px;">
@@ -2624,8 +2783,13 @@
       bar.style.width = `${Math.round((snap.micLevel || 0) * 100)}%`;
     }
 
-    if (snap.guestPlaying && busV10) {
-      busV10.postMessage({ type: 'OBS_GUEST_LEVEL', level: snap.guestLevel });
+    if (snap.guestPlaying) {
+      if (busV10) busV10.postMessage({ type: 'OBS_GUEST_LEVEL', level: snap.guestLevel });
+      const nowMs = Date.now();
+      if (nowMs - lastGuestWaveAt > 80) {
+        lastGuestWaveAt = nowMs;
+        sendToObsPeer({ type: 'OBS_GUEST_LEVEL', level: snap.guestLevel });
+      }
     }
   }
 
@@ -2879,10 +3043,12 @@
       ...overrides
     };
 
+    lastObsPayload = payload;
     try {
       localStorage.setItem(LIVE_KEY, JSON.stringify(payload));
       if (busV10) busV10.postMessage({ type: 'OBS_STATE', payload });
     } catch {}
+    sendToObsPeer({ type: 'OBS_STATE', payload });
   }
 
   function scaleIframeInside(wrap) {

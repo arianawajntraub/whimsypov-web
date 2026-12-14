@@ -9,6 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js" defer></script>
   <style>
     :root {
       --bg: #1A1A1A;
@@ -594,8 +595,11 @@
   <script>
     (function () {
       const q = new URLSearchParams(location.search);
-      if (q.get('monitor') === '1') document.body.classList.add('is-monitor');
-      if (q.get('preview') === '1') document.body.classList.add('is-preview');
+      const isPreview = q.get('preview') === '1';
+      const isMonitor = q.get('monitor') === '1';
+      const OBS_PEER_ID = (q.get('room') || 'whimsy-pov-obs-ariana-v10').trim();
+      if (isMonitor) document.body.classList.add('is-monitor');
+      if (isPreview) document.body.classList.add('is-preview');
 
       const stage = document.getElementById('obsStage');
       function fitCanvas() {
@@ -663,6 +667,9 @@
 
       async function resolveMediaSrc(mediaObj) {
         if (!mediaObj) return '';
+        if (!isPreview && mediaObj.peerDataUrl && (!mediaObj.url || String(mediaObj.url).startsWith('blob:'))) {
+          return mediaObj.peerDataUrl;
+        }
         if (mediaObj.vaultId) {
           if (vaultUrlCache.has(mediaObj.vaultId)) return vaultUrlCache.get(mediaObj.vaultId);
           const db = await openVault();
@@ -684,7 +691,7 @@
             if (url) return url;
           }
         }
-        return mediaObj.url || '';
+        return mediaObj.peerDataUrl || mediaObj.url || '';
       }
 
       async function renderMediaSlot(mediaObj, imgEl, vidEl, containerEl, defaultLoopSrc) {
@@ -901,6 +908,60 @@
         const saved = localStorage.getItem('whimsy_live_v10');
         if (saved) applyStudioState(JSON.parse(saved));
       } catch {}
+
+      // Puente en vivo entre navegadores (Chrome/iPad -> OBS Browser Source)
+      if (!isPreview && !isMonitor) {
+        let obsHostPeer = null;
+        let obsRetryTimer = null;
+
+        function setMonitorHint(txt) {
+          const pill = document.querySelector('.monitor-pill');
+          if (pill && txt) pill.textContent = txt;
+        }
+
+        function initObsPeerHost() {
+          if (typeof window.Peer !== 'function') {
+            clearTimeout(obsRetryTimer);
+            obsRetryTimer = setTimeout(initObsPeerHost, 400);
+            return;
+          }
+          if (obsHostPeer && !obsHostPeer.destroyed) return;
+          try {
+            obsHostPeer = new window.Peer(OBS_PEER_ID, { debug: 0 });
+          } catch {
+            clearTimeout(obsRetryTimer);
+            obsRetryTimer = setTimeout(initObsPeerHost, 4000);
+            return;
+          }
+          obsHostPeer.on('open', () => {
+            setMonitorHint('SALIDA OBS · ENLAZADO');
+          });
+          obsHostPeer.on('connection', (conn) => {
+            conn.on('open', () => {
+              try { conn.send({ type: 'OBS_HELLO', ok: true }); } catch {}
+            });
+            conn.on('data', (msg) => {
+              if (!msg) return;
+              if (msg.type === 'OBS_STATE' && msg.payload) applyStudioState(msg.payload);
+              else if (msg.type === 'OBS_GUEST_LEVEL') updateWave(msg.level || 0);
+            });
+          });
+          obsHostPeer.on('disconnected', () => {
+            setTimeout(() => {
+              try { if (obsHostPeer && !obsHostPeer.destroyed) obsHostPeer.reconnect(); } catch {}
+            }, 2000);
+          });
+          obsHostPeer.on('error', (err) => {
+            if (err && err.type === 'unavailable-id') return;
+            try { if (obsHostPeer && !obsHostPeer.destroyed) obsHostPeer.destroy(); } catch {}
+            obsHostPeer = null;
+            clearTimeout(obsRetryTimer);
+            obsRetryTimer = setTimeout(initObsPeerHost, 4000);
+          });
+        }
+
+        initObsPeerHost();
+      }
     })();
   </script>
 </body>
