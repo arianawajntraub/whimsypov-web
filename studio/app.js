@@ -2464,7 +2464,7 @@
       };
       el.innerHTML = `
         <div class="preview-16x9-frame" id="inspPreviewWrap">
-          <iframe id="inspPreviewIframe" src="obs-salida.html?preview=1&v=20261214a"></iframe>
+          <iframe id="inspPreviewIframe" src="obs-salida.html?preview=1&v=20261215a"></iframe>
         </div>
         <button type="button" class="btn btn-coral btn-sm" id="btnInspPushPreview">Proyectar bloque elegido en previa y OBS</button>
         <div style="border-top:1px solid var(--border);padding-top:10px;display:flex;flex-direction:column;gap:6px;">
@@ -2669,6 +2669,8 @@
     document.querySelectorAll('.cam-mode-btn').forEach(btn => {
       btn.classList.toggle('btn-coral', btn.dataset.cam === activeCamMode);
     });
+    const stBtn = document.getElementById('btnStandbyBlack');
+    if (stBtn) stBtn.classList.toggle('btn-coral', activeCamMode === 'standby-black');
     const trSel = document.getElementById('cabinTransitionSelect');
     if (trSel) trSel.value = state.transitionStyle || 'fade';
     const lSel = document.getElementById('cabinBgLoopSelect');
@@ -2770,7 +2772,10 @@
     if (cEl) cEl.textContent = snap.trackCredit;
 
     const duckBtn = document.getElementById('btnDeckDuck');
-    if (duckBtn) duckBtn.classList.toggle('btn-coral', snap.isDucked);
+    if (duckBtn) {
+      duckBtn.classList.toggle('btn-coral', snap.isDucked);
+      duckBtn.textContent = snap.isDucked ? '🎙️ En cortina 14% (D)' : '🎙️ Cortina 14% (D)';
+    }
     const loopBtn = document.getElementById('btnDeckLoop');
     if (loopBtn) loopBtn.classList.toggle('btn-sage', snap.isLooping);
 
@@ -3150,7 +3155,7 @@
       return;
     }
     try { AudioEngine.fadeStop(0.25); } catch {}
-    const prevCamMode = activeCamMode;
+    const prevCamMode = (activeCamMode === 'standby-black') ? 'loop' : activeCamMode;
     const prevCenterMedia = currentCenterMedia;
     activeCamMode = 'cine-16x9';
     activeBumper = false;
@@ -4842,6 +4847,22 @@
     });
 
     // MODO 3: CABINA DE AIRE
+    document.getElementById('btnStandbyBlack')?.addEventListener('click', () => {
+      if (openingPlayback) stopOpeningAir(false);
+      if (activeCamMode === 'standby-black') {
+        activeCamMode = 'loop';
+        renderCabina();
+        pushToObs();
+        toast('📺 Salió de gatera · Cabina visible');
+      } else {
+        activeCamMode = 'standby-black';
+        activeBumper = false;
+        try { AudioEngine.fadeStop(0.25); } catch {}
+        renderCabina();
+        pushToObs();
+        toast('⏸ OBS en gatera (negro limpio) · tocá Grabar en OBS y luego 🎬 Apertura (tecla A)');
+      }
+    });
     document.getElementById('btnPlayOpeningAir')?.addEventListener('click', toggleOpeningAir);
 
     document.getElementById('btnToggleGhostGuide').addEventListener('click', () => {
@@ -5278,6 +5299,8 @@
         else triggerNotaAlMargen();
       } else if (e.key.toLowerCase() === 'w') {
         e.preventDefault(); triggerWindowInterlude();
+      } else if (e.key.toLowerCase() === 'a') {
+        e.preventDefault(); toggleOpeningAir();
       } else if (e.key.toLowerCase() === 'k') {
         e.preventDefault(); markClipK();
       } else if (e.key.toLowerCase() === 'c') {

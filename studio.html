@@ -10,12 +10,12 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="studio/studio.css?v=20261214a">
+  <link rel="stylesheet" href="studio/studio.css?v=20261215a">
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js" defer></script>
-  <script src="studio/vault.js?v=20261214a" defer></script>
-  <script src="studio/audio-engine.js?v=20261214a" defer></script>
-  <script src="studio/editorial.js?v=20261214a" defer></script>
-  <script src="studio/app.js?v=20261214a" defer></script>
+  <script src="studio/vault.js?v=20261215a" defer></script>
+  <script src="studio/audio-engine.js?v=20261215a" defer></script>
+  <script src="studio/editorial.js?v=20261215a" defer></script>
+  <script src="studio/app.js?v=20261215a" defer></script>
 </head>
 <body class="notranslate" translate="no">
   <!-- TOPBAR UNIFICADA (48px) -->
@@ -227,11 +227,12 @@
             </div>
           </div>
           <div class="cabin-monitor-wrap" id="cabinMonitorWrap">
-            <iframe id="cabinMonitorIframe" src="obs-salida.html?preview=1&v=20261214a"></iframe>
+            <iframe id="cabinMonitorIframe" src="obs-salida.html?preview=1&v=20261215a"></iframe>
             <div id="ghost9x16Guide" class="ghost-9x16-guide on"></div>
           </div>
           <div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:6px;">
-            <button type="button" id="btnPlayOpeningAir" class="btn btn-coral btn-sm" title="Lanzar apertura audiovisual de 12s a pantalla completa 16:9 con música (vuelve sola al terminar)">🎬 Apertura (12s)</button>
+            <button type="button" id="btnStandbyBlack" class="btn btn-sm" title="Deja OBS en negro limpio antes de tocar Grabar para arrancar la Apertura desde cero sin editar">⏸ En gatera</button>
+            <button type="button" id="btnPlayOpeningAir" class="btn btn-coral btn-sm" title="Tecla A · Lanzar apertura audiovisual de 12s a pantalla completa 16:9 con música (vuelve sola al terminar)">🎬 Apertura (12s)</button>
             <button type="button" class="btn btn-sm cam-mode-btn" data-cam="loop">Fondo Loop</button>
             <button type="button" class="btn btn-sm cam-mode-btn" data-cam="obs-alpha">Cámara OBS 1080p</button>
             <button type="button" class="btn btn-sm cam-mode-btn" data-cam="split">Split 9:16</button>
@@ -269,7 +270,7 @@
           </div>
           <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
             <button type="button" id="btnDeckPlay" class="btn btn-coral btn-sm">▶ / ⏸</button>
-            <button type="button" id="btnDeckDuck" class="btn btn-sm" title="Tecla D">D Pisar 18%</button>
+            <button type="button" id="btnDeckDuck" class="btn btn-sm" title="Tecla D · Baja o sube la música con fade suave al volumen exacto de cortina (14%) para hablar encima sin tocar el mouse">🎙️ Cortina 14% (D)</button>
             <button type="button" id="btnDeckFade" class="btn btn-sm" title="Tecla F">F Fade 3s Stop</button>
             <button type="button" id="btnDeckNext" class="btn btn-sm" title="Tecla N">N Next</button>
             <button type="button" id="btnDeckLoop" class="btn btn-sage btn-sm">🔁 Loop</button>

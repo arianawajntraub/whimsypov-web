@@ -23,6 +23,7 @@
   let isLooping = true;
   let isDucked = false;
   let baseVolume = 0.68;
+  const CORTINA_LEVEL = 0.14;
 
   // Cartwall Dinesat F1..F6
   const cartBuffers = {}; // slot -> { buffer, label, durationSec }
@@ -254,7 +255,7 @@
     currentTrack = track;
     activeDeck = incomingKey;
 
-    rampGain(musicBusGain.gain, isDucked ? baseVolume * 0.18 : baseVolume, 0.25);
+    rampGain(musicBusGain.gain, isDucked ? Math.min(CORTINA_LEVEL, baseVolume) : baseVolume, 0.25);
 
     if (wasPlaying) {
       inGain.gain.setValueAtTime(0.0001, ctx.currentTime);
@@ -299,7 +300,7 @@
       return;
     }
     if (d.paused) {
-      rampGain(musicBusGain.gain, isDucked ? baseVolume * 0.18 : baseVolume, 0.25);
+      rampGain(musicBusGain.gain, isDucked ? Math.min(CORTINA_LEVEL, baseVolume) : baseVolume, 0.25);
       d.play().catch(() => {});
     } else {
       d.pause();
@@ -326,8 +327,8 @@
   function toggleDuck(forceState) {
     ensureAudioContext();
     isDucked = typeof forceState === 'boolean' ? forceState : !isDucked;
-    const target = isDucked ? Math.max(0.04, baseVolume * 0.18) : baseVolume;
-    rampGain(musicBusGain.gain, target, isDucked ? 0.35 : 0.7);
+    const target = isDucked ? Math.min(CORTINA_LEVEL, baseVolume) : baseVolume;
+    rampGain(musicBusGain.gain, target, isDucked ? 0.65 : 0.85);
     emitTelemetry();
     return isDucked;
   }

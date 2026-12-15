@@ -6,6 +6,7 @@
   <meta name="viewport" content="width=1920, height=1080, initial-scale=1.0">
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
   <title>Whimsy POV · Salida Limpia OBS (1920×1080)</title>
+  <link rel="preload" as="video" href="loops/apertura_whimsy_contraste_16x9.mp4">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&display=swap" rel="stylesheet">
@@ -488,6 +489,20 @@
     .bumper-box img { width: 112px; height: auto; }
     .bumper-title { font-size: 38px; font-weight: 800; color: var(--cream); line-height: 1.1; }
     .bumper-sub { font-size: 16px; font-weight: 600; color: var(--sand); }
+
+    /* MODO EN GATERA (NEGRO LIMPIO PREVIO A GRABAR APERTURA) */
+    .standby-layer {
+      position: absolute;
+      inset: 0;
+      z-index: 95;
+      background: #000000;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s ease;
+    }
+    .obs-stage.is-standby .standby-layer {
+      opacity: 1;
+    }
   </style>
 </head>
 <body>
@@ -590,6 +605,9 @@
         <div class="bumper-sub" id="bumperSub">Un paréntesis para la curiosidad y el pensar.</div>
       </div>
     </div>
+
+    <!-- EN GATERA: NEGRO LIMPIO -->
+    <div class="standby-layer" id="standbyLayer"></div>
   </div>
 
   <script>
@@ -792,12 +810,14 @@
         const sz = document.getElementById('safeZone9x16');
         const cLayer = document.getElementById('centerMediaLayer');
         const camMode = s.camMode || 'loop';
-        const isAlpha = camMode === 'obs-alpha' || camMode === 'split';
+        const isStandby = camMode === 'standby-black';
+        const isAlpha = !isStandby && (camMode === 'obs-alpha' || camMode === 'split');
 
+        stage.classList.toggle('is-standby', isStandby);
         stage.classList.toggle('is-alpha', isAlpha);
         document.body.classList.toggle('is-alpha-obs', isAlpha && !document.body.classList.contains('is-preview'));
-        stage.classList.toggle('cinema-16x9', camMode === 'cine-16x9');
-        sz.classList.toggle('mode-split', camMode === 'split');
+        stage.classList.toggle('cinema-16x9', !isStandby && camMode === 'cine-16x9');
+        sz.classList.toggle('mode-split', !isStandby && camMode === 'split');
 
         const loopSrc = s.bgLoopSrc || 'loops/ventana_mar_sol.mp4';
         const bg16 = document.getElementById('bgVideo16x9');
