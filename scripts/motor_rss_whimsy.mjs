@@ -100,6 +100,8 @@ const CORE_FEEDS = [
   { id: 'ifixit', name: 'iFixit (Reparar y abrir)', url: 'https://www.ifixit.com/News/rss', siteUrl: 'https://www.ifixit.com/News', defaultCat: 'clima', defaultLens: 'Innovación abierta (Open Innovation)', defaultRights: 'read_only', sourceRole: 'evidencia', clock: '🇺🇸 CALIFORNIA (PST)', handle: '@iFixit' },
   { id: '99pi', name: '99% Invisible', url: 'https://99percentinvisible.org/feed/', siteUrl: 'https://99percentinvisible.org/', defaultCat: 'transito', defaultLens: 'Arte', defaultRights: 'read_only', sourceRole: 'ensayo_colega', clock: '🇺🇸 CALIFORNIA (PST)', handle: '@99piorg' },
   { id: 'atlas-obscura', name: 'Atlas Obscura', url: 'https://www.atlasobscura.com/feeds/latest', siteUrl: 'https://www.atlasobscura.com/', defaultCat: 'transito', defaultLens: 'Conocimiento aborigen y ancestral', defaultRights: 'read_only', sourceRole: 'archivo', clock: '🇺🇸 NUEVA YORK (EST)', handle: '@atlasobscura' },
+  { id: 'nippon-es', name: 'Nippon.com (Japón ES)', url: 'https://www.nippon.com/es/feed/', siteUrl: 'https://www.nippon.com/es/', defaultCat: 'arrobar', defaultLens: 'Percepción del idioma', defaultRights: 'read_only', sourceRole: 'evidencia', clock: '🇯🇵 TOKIO (JST)', handle: '@nippon_es' },
+  { id: 'spoon-tamago', name: 'Spoon & Tamago (Japón)', url: 'https://www.spoon-tamago.com/feed/', siteUrl: 'https://www.spoon-tamago.com/', defaultCat: 'transito', defaultLens: 'Arte', defaultRights: 'read_only', sourceRole: 'caso_visual', clock: '🇯🇵 TOKIO (JST)', handle: '@spoonandtamago' },
   { id: 'restofworld', name: 'Rest of World', url: 'https://restofworld.org/feed/latest/rss', siteUrl: 'https://restofworld.org/', defaultCat: 'clima', defaultLens: 'IA y tecnología', defaultRights: 'read_only', sourceRole: 'evidencia', clock: '🇺🇸 NUEVA YORK (EST)', handle: '@restofworld' },
   { id: 'mit-tech', name: 'MIT Technology Review', url: 'https://www.technologyreview.com/feed/', siteUrl: 'https://www.technologyreview.com/', defaultCat: 'clima', defaultLens: 'IA y tecnología', defaultRights: 'read_only', sourceRole: 'evidencia', clock: '🇺🇸 NUEVA YORK (EST)', handle: '@techreview' },
   { id: 'mubi', name: 'MUBI Notebook', url: 'https://mubi.com/notebook/posts.rss', siteUrl: 'https://mubi.com/en/notebook', defaultCat: 'transito', defaultLens: 'Cine', defaultRights: 'read_only', sourceRole: 'caso_visual', clock: '🇬🇧 LONDRES (GMT)', handle: '@mubinotebook' },
@@ -143,7 +145,7 @@ const EIGHTEEN_LENSES = [
   { name: 'Conocimiento aborigen y ancestral', words: ['indigenous', 'ancestral', 'tradition', 'oral', 'craft', 'native', 'aborigen', 'ancestral', 'originario', 'tejido'] },
   { name: 'Movimientos sociales', words: ['protest', 'movement', 'community', 'public', 'rights', 'city', 'social', 'comunidad', 'ciudad', 'derechos', 'colectivo'] },
   { name: 'Los colores', words: ['color', 'colour', 'pigment', 'blue', 'red', 'ochre', 'indigo', 'hue', 'dye', 'pigmento', 'azul', 'ocre', 'tinte', 'cromát'] },
-  { name: 'Percepción del idioma', words: ['language', 'word', 'alphabet', 'translat', 'etymology', 'speech', 'idioma', 'palabra', 'lengua', 'letra', 'traduc'] }
+  { name: 'Percepción del idioma', words: ['language', 'word', 'alphabet', 'translat', 'etymology', 'speech', 'idioma', 'palabra', 'lengua', 'letra', 'traduc', 'kanji', 'hiragana', 'ideograma', 'caligrafía', 'calligraphy', 'washi', 'palabra del año', 'word of the year'] }
 ];
 
 // Carpetas temáticas sugeridas para «Cuando hablemos de [X]»
@@ -793,7 +795,7 @@ const HIGH_SIGNAL_FEED_IDS = new Set([
   'knowable', 'quanta', 'aeon', 'marginalian', 'vam', 'bhl',
   'sapiens', 'minutaw', 'sobreciencia-uy', 'nexciencia-uba',
   'wyss-harvard', 'rtbc', 'gnn-science', 'ieee-spectrum', 'mit-news',
-  'nasa-iotd', 'nasa-earth', 'esa-space', 'new-atlas', 'dezeen-tech', 'ifixit', '99pi', 'atlas-obscura'
+  'nasa-iotd', 'nasa-earth', 'esa-space', 'new-atlas', 'dezeen-tech', 'ifixit', '99pi', 'atlas-obscura', 'nippon-es', 'spoon-tamago'
 ]);
 
 const CONSTRUCTIVE_TECH_RE = /\b(breakthrough|restores?|cures?|chemo|dialysis|non-hormonal|organ-on-a-chip|fallopian tube chip|bionic|prosthetic|passive solar|minigrid|energy-saving|clean energy|biodegradable|shapeshifting|turn(?:s|ed|ing)? .{1,28} into|without heaters|new leaf|assistive|water purification|solar|microgrid|rehabilitat|regenerat|contracept|fuel burnup)\b/i;
