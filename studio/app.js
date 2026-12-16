@@ -275,6 +275,9 @@
   let vaultMediaList = [];
   let filteredItems = [];
   let state = loadState();
+  let lastSavedStateJson = '';
+  try { lastSavedStateJson = JSON.stringify(state); } catch {}
+  let applyingRemoteState = false;
 
   // UI ephemeral state
   let currentMode = 'radar'; // radar | mesa | cabina
@@ -789,9 +792,12 @@
     };
   }
 
-  function saveState(msg = '✓ Guardado') {
+  function saveState(msg = '✓ Guardado', opts = {}) {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      const serialized = JSON.stringify(state);
+      localStorage.setItem(STORAGE_KEY, serialized);
+      const changed = serialized !== lastSavedStateJson;
+      lastSavedStateJson = serialized;
       const el = document.getElementById('saveStatus');
       if (el) {
         el.textContent = msg;
@@ -799,7 +805,38 @@
         el._t = setTimeout(() => { el.textContent = '✓'; }, 2400);
       }
       updateMesaBadge();
+      if (changed && !applyingRemoteState && !opts.skipCloud) {
+        window.WhimsyStudio.CloudSync?.notifyLocalSave(state);
+      }
     } catch {}
+  }
+
+  function applyRemoteCloudState(remoteState, meta = {}) {
+    if (!remoteState || !Array.isArray(remoteState.programs) || !remoteState.programs.length) return;
+    applyingRemoteState = true;
+    try {
+      const serialized = JSON.stringify(remoteState);
+      localStorage.setItem(STORAGE_KEY, serialized);
+      state = loadState();
+      lastSavedStateJson = JSON.stringify(state);
+
+      const prog = getActiveProgram();
+      if (prog && (!selectedBlockId || !(prog.bloques || []).some(b => b.id === selectedBlockId))) {
+        selectedBlockId = prog.bloques?.[0]?.id || null;
+      }
+      if (prog) {
+        AudioEngine.setLicenseMode(prog.modoComercial ? 'commercial' : 'pilot');
+        AudioEngine.setEpisodeTracks(prog.episodeTrackIds);
+      }
+      renderAll();
+      syncLicenseSwitchUI();
+      if (!recTimerRunning) pushToObs();
+    } finally {
+      applyingRemoteState = false;
+    }
+    if (meta?.reason && meta.reason !== 'boot') {
+      saveState('☁️ Actualizado desde tu otro dispositivo', { skipCloud: true });
+    }
   }
 
   function toast(msg) {
@@ -870,6 +907,18 @@
     await AudioEngine.init();
     await refreshVaultMedia();
     await fetchLiveInbox();
+
+    window.WhimsyStudio.CloudSync?.init({
+      getState: () => state,
+      onRemoteState: applyRemoteCloudState,
+      onToast: (m) => saveState(m, { skipCloud: true }),
+      isBusyEditing: () => {
+        const a = document.activeElement;
+        return !!(a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.isContentEditable));
+      },
+      buttonEl: document.getElementById('btnCloudSync')
+    });
+    await window.WhimsyStudio.CloudSync?.syncNow({ reason: 'boot' });
 
     const prog = getActiveProgram();
     AudioEngine.setLicenseMode(prog.modoComercial ? 'commercial' : 'pilot');
@@ -3342,6 +3391,10 @@
   // EVENT WIRING
   // ==========================================================
   function wireEvents() {
+    document.getElementById('btnCloudSync')?.addEventListener('click', () => {
+      window.WhimsyStudio.CloudSync?.syncNow({ reason: 'manual' });
+    });
+
     // Tabs superiores
     document.querySelectorAll('.mode-tab').forEach(tab => {
       tab.addEventListener('click', () => switchMode(tab.dataset.mode));
