@@ -8,10 +8,28 @@
   let obsPeer = null;
   let obsConn = null;
   let obsConnected = false;
+  let iphoneCamConnected = false;
   let lastObsPayload = null;
   let obsRetryTimer = null;
   let lastGuestWaveAt = 0;
   const peerDataUrlCache = new Map();
+
+  function updateIphoneCamBadge(connected) {
+    const next = !!connected;
+    const changed = next !== iphoneCamConnected;
+    iphoneCamConnected = next;
+    const btn = document.getElementById('btnCamIphone');
+    if (btn) {
+      btn.textContent = iphoneCamConnected ? '🪟 2 · Ventana (iPhone ● Vivo)' : '🪟 2 · Ventana (iPhone)';
+      btn.classList.toggle('btn-sage', iphoneCamConnected && typeof activeCamMode !== 'undefined' && activeCamMode !== 'iphone-cam');
+    }
+    if (changed) {
+      if (iphoneCamConnected) {
+        if (typeof toast === 'function') toast('📱 iPhone conectado · Ya podés ponchar «🪟 2 · Ventana (iPhone)» (tecla 2)');
+      }
+      if (typeof pushToObs === 'function') pushToObs();
+    }
+  }
 
   function updateObsStatusBadge(connected) {
     obsConnected = !!connected;
@@ -108,9 +126,20 @@
         if (lastObsPayload) sendToObsPeer({ type: 'OBS_STATE', payload: lastObsPayload });
       });
       conn.on('data', (msg) => {
-        if (msg?.type === 'OBS_HELLO' && !obsConnected) {
-          updateObsStatusBadge(true);
-          if (lastObsPayload) sendToObsPeer({ type: 'OBS_STATE', payload: lastObsPayload });
+        if (msg?.type === 'OBS_HELLO') {
+          if (!obsConnected) {
+            updateObsStatusBadge(true);
+            if (lastObsPayload) sendToObsPeer({ type: 'OBS_STATE', payload: lastObsPayload });
+          }
+          if (typeof msg.iphoneConnected === 'boolean') updateIphoneCamBadge(msg.iphoneConnected);
+        } else if (msg?.type === 'OBS_IPHONE_STATUS') {
+          updateIphoneCamBadge(!!msg.connected);
+        } else if (msg?.type === 'REMOTE_ACTION') {
+          if (msg.action === 'cam-iphone') setCamMode('iphone-cam');
+          else if (msg.action === 'cam-mac') setCamMode('obs-alpha');
+          else if (msg.action === 'duck') AudioEngine.toggleDuck();
+          else if (msg.action === 'prevCue') stepCabinBlock(-1);
+          else if (msg.action === 'nextCue') stepCabinBlock(1);
         }
       });
       conn.on('close', () => {
@@ -2464,7 +2493,7 @@
       };
       el.innerHTML = `
         <div class="preview-16x9-frame" id="inspPreviewWrap">
-          <iframe id="inspPreviewIframe" src="obs-salida.html?preview=1&v=20261215a"></iframe>
+          <iframe id="inspPreviewIframe" src="obs-salida.html?preview=1&v=20261216a"></iframe>
         </div>
         <button type="button" class="btn btn-coral btn-sm" id="btnInspPushPreview">Proyectar bloque elegido en previa y OBS</button>
         <div style="border-top:1px solid var(--border);padding-top:10px;display:flex;flex-direction:column;gap:6px;">
@@ -2668,6 +2697,10 @@
 
     document.querySelectorAll('.cam-mode-btn').forEach(btn => {
       btn.classList.toggle('btn-coral', btn.dataset.cam === activeCamMode);
+      if (btn.dataset.cam === 'iphone-cam') {
+        btn.textContent = iphoneCamConnected ? '🪟 2 · Ventana (iPhone ● Vivo)' : '🪟 2 · Ventana (iPhone)';
+        btn.classList.toggle('btn-sage', iphoneCamConnected && activeCamMode !== 'iphone-cam');
+      }
     });
     const stBtn = document.getElementById('btnStandbyBlack');
     if (stBtn) stBtn.classList.toggle('btn-coral', activeCamMode === 'standby-black');
@@ -3033,6 +3066,7 @@
         : (snap.trackCredit || 'Music provided by mobygratis'),
       bpm: snap.trackTitle !== 'Sin música cargada' ? '102' : '',
       camMode: activeCamMode,
+      iphoneConnected: iphoneCamConnected,
       transitionStyle: state.transitionStyle || 'fade',
       bgLoopSrc: currentBgLoop,
       centerMedia: currentCenterMedia,
@@ -3245,11 +3279,35 @@
     });
   }
 
+  function setCamMode(mode) {
+    if (!mode) return;
+    if (openingPlayback) stopOpeningAir(false);
+    activeCamMode = mode;
+    activeBumper = false;
+    if (mode === 'loop') {
+      currentCenterMedia = null;
+      currentGuestCard = null;
+    }
+    if (mode === 'iphone-cam' && !iphoneCamConnected) {
+      toast('🪟 Ventana iPhone · Mientras no esté conectado, OBS muestra el mar grabado');
+    }
+    renderCabina();
+    pushToObs();
+  }
+
   function triggerWindowInterlude() {
-    activeCamMode = 'loop';
-    currentBgLoop = 'loops/ventana_mar_sol.mp4';
-    currentCenterMedia = null;
-    pushToObs({ kicker: 'PARÉNTESIS DE VENTANA · PUNTA DEL ESTE', headline: '15 segundos frente al mar', fact: 'Respiro visual e interludio musical' });
+    if (iphoneCamConnected) {
+      activeCamMode = 'iphone-cam';
+      currentCenterMedia = null;
+      renderCabina();
+      pushToObs({ kicker: 'VENTANA EN VIVO · PUNTA DEL ESTE', headline: '15 segundos mirando afuera', fact: 'Cámara iPhone en vivo e interludio musical' });
+    } else {
+      activeCamMode = 'loop';
+      currentBgLoop = 'loops/ventana_mar_sol.mp4';
+      currentCenterMedia = null;
+      renderCabina();
+      pushToObs({ kicker: 'PARÉNTESIS DE VENTANA · PUNTA DEL ESTE', headline: '15 segundos frente al mar', fact: 'Respiro visual e interludio musical' });
+    }
     AudioEngine.runWindowInterludeMacro(15);
   }
 
@@ -4872,17 +4930,23 @@
     });
 
     document.querySelectorAll('.cam-mode-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        if (openingPlayback) stopOpeningAir(false);
-        activeCamMode = btn.dataset.cam;
-        activeBumper = false;
-        if (activeCamMode === 'loop') {
-          currentCenterMedia = null;
-          currentGuestCard = null;
+      btn.addEventListener('click', () => setCamMode(btn.dataset.cam));
+    });
+
+    document.getElementById('btnShareIphoneCam')?.addEventListener('click', async () => {
+      const camUrl = new URL('camara-celu.html?v=20261216a', window.location.href).href;
+      let copied = false;
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(camUrl);
+          copied = true;
         }
-        renderCabina();
-        pushToObs();
-      });
+      } catch {}
+      if (copied) {
+        toast('📱 Enlace copiado · Abrilo en Safari de tu iPhone y tocá «🪟 Transmitir ventana»');
+      } else {
+        window.prompt('Copiá este enlace y abrilo en tu iPhone:', camUrl);
+      }
     });
 
     document.getElementById('btnToggleBumper').addEventListener('click', () => {
@@ -5303,15 +5367,21 @@
         e.preventDefault(); toggleOpeningAir();
       } else if (e.key.toLowerCase() === 'k') {
         e.preventDefault(); markClipK();
+      } else if (e.key === '1') {
+        e.preventDefault(); setCamMode('obs-alpha');
+      } else if (e.key === '2') {
+        e.preventDefault(); setCamMode('iphone-cam');
+      } else if (e.key === '3') {
+        e.preventDefault(); setCamMode('split');
+      } else if (e.key === '4') {
+        e.preventDefault(); setCamMode('loop');
       } else if (e.key.toLowerCase() === 'c') {
         e.preventDefault();
-        const cycle = ['loop', 'obs-alpha', 'split'];
-        activeCamMode = cycle[(cycle.indexOf(activeCamMode) + 1) % cycle.length];
-        renderCabina(); pushToObs();
+        const cycle = ['obs-alpha', 'iphone-cam', 'split', 'loop'];
+        setCamMode(cycle[(cycle.indexOf(activeCamMode) + 1) % cycle.length]);
       } else if (e.key.toLowerCase() === 'v') {
         e.preventDefault();
-        activeCamMode = activeCamMode === 'cine-16x9' ? 'loop' : 'cine-16x9';
-        renderCabina(); pushToObs();
+        setCamMode(activeCamMode === 'cine-16x9' ? 'loop' : 'cine-16x9');
       } else if (/^F[1-6]$/.test(e.key)) {
         e.preventDefault(); triggerDinesatCart(e.key);
       } else if (e.key === 'Escape') {

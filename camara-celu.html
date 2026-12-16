@@ -1,85 +1,367 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
-  <meta name="robots" content="noindex, nofollow, noarchive" />
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Whimsy POV — Cámara Celular en Vivo (Playa / Ventana) + Control Remoto</title>
-<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
-<style>
-  body {
-    background: #07070b;
-    color: #F5F2EB;
-    font-family: -apple-system, BlinkMacSystemFont, 'DM Sans', sans-serif;
-    padding: 16px;
-    text-align: center;
-  }
-  video {
-    width: 100%;
-    max-width: 420px;
-    border-radius: 12px;
-    border: 2px solid #E8B4B8;
-    background: #000;
-    margin: 10px auto;
-    display: block;
-  }
-  .btn {
-    background: #E8B4B8;
-    color: #08080c;
-    border: none;
-    padding: 12px 16px;
-    border-radius: 9px;
-    font-weight: 700;
-    font-size: 14px;
-    margin: 5px;
-    cursor: pointer;
-  }
-  .btn-sec {
-    background: #1a1a26;
-    color: #F5F2EB;
-    border: 1px solid rgba(255,255,255,0.2);
-  }
-</style>
+  <meta charset="UTF-8">
+  <meta name="google" content="notranslate">
+  <meta name="robots" content="noindex, nofollow, noarchive">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <title>Whimsy POV · Cámara Ventana iPhone</title>
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js" defer></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: #141413;
+      color: #F6F4EF;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      display: flex;
+      flex-direction: column;
+      min-height: 100dvh;
+      padding: 16px;
+      gap: 12px;
+    }
+    .hdr {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid rgba(255,255,255,0.12);
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 800;
+      font-size: 0.95rem;
+      color: #EAD7B7;
+      letter-spacing: 0.04em;
+    }
+    .brand img { height: 28px; width: auto; display: block; }
+    .pill {
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 5px 11px;
+      border-radius: 999px;
+      background: #23211E;
+      color: #B4AFA6;
+      border: 1px solid rgba(255,255,255,0.12);
+      white-space: nowrap;
+    }
+    .pill.on {
+      background: rgba(111,163,151,0.18);
+      color: #8CD4C4;
+      border-color: #6FA397;
+    }
+    .pill.air {
+      background: rgba(204,123,103,0.22);
+      color: #F6B29E;
+      border-color: #CC7B67;
+    }
+    .cam-wrap {
+      flex: 1;
+      min-height: 240px;
+      background: #0B0B0A;
+      border-radius: 14px;
+      overflow: hidden;
+      border: 1px solid rgba(255,255,255,0.12);
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    video {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    .hint {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 24px;
+      text-align: center;
+      color: #C7C1B8;
+      font-size: 0.92rem;
+      line-height: 1.5;
+      background: radial-gradient(circle at 50% 40%, rgba(111,163,151,0.12), rgba(11,11,10,0.92));
+    }
+    .hint strong { color: #EAD7B7; font-size: 1rem; }
+    .controls {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    button {
+      padding: 13px 10px;
+      border-radius: 10px;
+      border: 1px solid rgba(255,255,255,0.14);
+      font-weight: 700;
+      font-size: 0.84rem;
+      cursor: pointer;
+      background: #22201E;
+      color: #F6F4EF;
+      -webkit-tap-highlight-color: transparent;
+    }
+    button:active { transform: scale(0.98); }
+    .btn-primary {
+      background: #CC7B67;
+      border-color: #CC7B67;
+      color: #141413;
+      grid-column: span 2;
+      font-size: 0.96rem;
+      padding: 15px 12px;
+    }
+    .btn-sage {
+      background: #6FA397;
+      border-color: #6FA397;
+      color: #141413;
+    }
+    .btn-stop {
+      background: #362220;
+      border-color: rgba(204,123,103,0.45);
+      color: #F4B3A3;
+      grid-column: span 2;
+    }
+    .remote-label {
+      grid-column: span 2;
+      font-size: 0.7rem;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      color: #9C968E;
+      margin-top: 4px;
+      text-transform: uppercase;
+    }
+    .note-foot {
+      font-size: 0.74rem;
+      color: #9C968E;
+      text-align: center;
+      line-height: 1.4;
+    }
+  </style>
 </head>
-<body>
-  <h2 style="margin-bottom:4px;">📱 Whimsy POV · Cámara en Vivo & Control Remoto</h2>
-  <p style="font-size:12px;color:#A39E93;margin-bottom:10px;">Usá tu celular en la playa o en la ventana para mandar video en vivo a la Cabina y a OBS, o para pasar bloques a distancia.</p>
-  <video id="preview" autoplay muted playsinline></video>
-  <div id="status" style="font-size:12px;color:#38C172;margin-bottom:10px;">Listo para transmitir cámara a tu Cabina</div>
-  <div>
-    <button class="btn" onclick="startMobileCam('environment')">🌊 Transmitir Cámara Trasera (Mar / Playa)</button>
-    <button class="btn btn-sec" onclick="startMobileCam('user')">🤳 Transmitir Cámara Frontal</button>
+<body class="notranslate" translate="no">
+  <div class="hdr">
+    <div class="brand">
+      <img src="logo-whimsy-rosa.png" alt="Whimsy POV">
+      <span>VENTANA IPHONE</span>
+    </div>
+    <span id="statusPill" class="pill">Conectando con OBS…</span>
   </div>
-  <div style="margin-top:14px;padding-top:12px;border-top:1px solid rgba(255,255,255,0.15);">
-    <div style="font-size:12px;color:#D4AF37;margin-bottom:8px;">🎛️ CONTROL REMOTO RÁPIDO DE AIRE</div>
-    <button class="btn btn-sec" onclick="sendRemote('prevCue')">⬅ Bloque Ant.</button>
-    <button class="btn" onclick="sendRemote('nextCue')">Siguiente Bloque ➡</button>
-    <button class="btn btn-sec" onclick="sendRemote('duck')">🎙️ Pisar / Subir Música (M)</button>
+
+  <div class="cam-wrap">
+    <video id="localVid" autoplay muted playsinline></video>
+    <div id="emptyHint" class="hint">
+      <strong>Cámara inalámbrica para tu ventana</strong>
+      <span>Apoyá el iPhone mirando al mar (vertical u horizontal). Tocá el botón rosa para enviar la imagen sin audio directo a Whimsy en OBS.</span>
+    </div>
   </div>
-<script>
-let peer = new Peer();
-let conn = null;
-peer.on('open', () => {
-  conn = peer.connect('whimsy-pov-cabina-ariana-v8');
-});
 
-async function startMobileCam(facing) {
-  try {
-    const stream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: facing, width: { ideal: 1280 }, height: { ideal: 720 } },
-      audio: false
-    });
-    document.getElementById('preview').srcObject = stream;
-    peer.call('whimsy-pov-cabina-ariana-v8', stream);
-    document.getElementById('status').textContent = '🟢 TRANSMITIENDO EN VIVO A TU CABINA Y OBS';
-  } catch (e) {
-    document.getElementById('status').textContent = '⚠️ Permití el acceso a la cámara en tu navegador.';
-  }
-}
+  <div class="controls">
+    <button type="button" class="btn-primary" id="btnStartBack">🪟 Transmitir ventana (cámara trasera)</button>
+    <button type="button" id="btnStartFront">🤳 Usar cámara frontal</button>
+    <button type="button" id="btnSwitchToIphone" class="btn-sage">📺 Ponchar Ventana en vivo</button>
+    <button type="button" id="btnStopCam" class="btn-stop" style="display:none;">⏹ Apagar cámara del iPhone</button>
 
-function sendRemote(action) {
-  if (conn && conn.open) conn.send({ type: 'REMOTE_ACTION', action });
-}
-</script>
+    <div class="remote-label">Control remoto rápido de Cabina</div>
+    <button type="button" id="btnSwitchToMac">📹 Volver a Yo (MacBook)</button>
+    <button type="button" id="btnRemoteDuck">🎛️ Música 14% / Subir</button>
+    <button type="button" id="btnRemotePrev">◀ Bloque anterior</button>
+    <button type="button" id="btnRemoteNext">Siguiente bloque ▶</button>
+  </div>
+
+  <p class="note-foot">Este teléfono envía solo imagen (tu voz sale limpia por el micrófono Shure de la Mac).</p>
+
+  <script>
+    (function () {
+      const OBS_PEER_ID = 'whimsy-pov-obs-ariana-v10';
+      let peer = null;
+      let dataConn = null;
+      let activeCall = null;
+      let stream = null;
+      let wakeLock = null;
+      let retryTimer = null;
+
+      const pill = document.getElementById('statusPill');
+      const vid = document.getElementById('localVid');
+      const hint = document.getElementById('emptyHint');
+      const btnStop = document.getElementById('btnStopCam');
+
+      function setPill(text, cls) {
+        pill.textContent = text;
+        pill.className = 'pill' + (cls ? ' ' + cls : '');
+      }
+
+      async function keepScreenAwake() {
+        try {
+          if ('wakeLock' in navigator && !wakeLock) {
+            wakeLock = await navigator.wakeLock.request('screen');
+            wakeLock.addEventListener('release', () => { wakeLock = null; });
+          }
+        } catch {}
+      }
+
+      function releaseWakeLock() {
+        try { if (wakeLock) { wakeLock.release(); wakeLock = null; } } catch {}
+      }
+
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible' && stream) keepScreenAwake();
+      });
+
+      function sendRemoteAction(action) {
+        if (!dataConn || !dataConn.open) {
+          setPill('OBS no está abierto todavía', '');
+          connectObsBridge();
+          return;
+        }
+        try { dataConn.send({ type: 'REMOTE_ACTION', action }); } catch {}
+      }
+
+      function callObsWithStream() {
+        if (!peer || !peer.open || !stream) return;
+        try {
+          if (activeCall) { try { activeCall.close(); } catch {} }
+          activeCall = peer.call(OBS_PEER_ID, stream);
+          activeCall.on('close', () => {
+            if (stream) setPill('Cámara lista (reintentando OBS…)', 'on');
+          });
+          setPill('● Transmitiendo a OBS', 'air');
+        } catch {
+          setPill('Esperando OBS abierto…', 'on');
+        }
+      }
+
+      function scheduleRetry() {
+        clearTimeout(retryTimer);
+        retryTimer = setTimeout(connectObsBridge, 3500);
+      }
+
+      function connectObsBridge() {
+        if (typeof window.Peer !== 'function') {
+          clearTimeout(retryTimer);
+          retryTimer = setTimeout(connectObsBridge, 450);
+          return;
+        }
+        if (dataConn && dataConn.open) {
+          if (stream && !activeCall) callObsWithStream();
+          return;
+        }
+        if (!peer || peer.destroyed) {
+          try {
+            peer = new window.Peer({ debug: 0 });
+          } catch {
+            scheduleRetry();
+            return;
+          }
+          peer.on('open', () => dialDataConn());
+          peer.on('disconnected', () => {
+            if (!stream) setPill('Reconectando con OBS…', '');
+            scheduleRetry();
+          });
+          peer.on('error', (err) => {
+            if (err && err.type === 'peer-unavailable') {
+              setPill('Abrí OBS en la Mac primero', '');
+            }
+            scheduleRetry();
+          });
+          return;
+        }
+        if (peer.open) dialDataConn();
+        else scheduleRetry();
+      }
+
+      function dialDataConn() {
+        if (!peer || !peer.open) return;
+        try {
+          const conn = peer.connect(OBS_PEER_ID, { reliable: true });
+          dataConn = conn;
+          conn.on('open', () => {
+            setPill(stream ? '● Transmitiendo a OBS' : 'Listo · Conectado a OBS', stream ? 'air' : 'on');
+            if (stream) callObsWithStream();
+          });
+          conn.on('data', (msg) => {
+            if (msg?.type === 'OBS_HELLO' && !stream) {
+              setPill('Listo · Conectado a OBS', 'on');
+            }
+          });
+          conn.on('close', () => {
+            if (dataConn === conn) dataConn = null;
+            if (!stream) setPill('Esperando OBS…', '');
+            scheduleRetry();
+          });
+          conn.on('error', () => {
+            if (dataConn === conn) dataConn = null;
+            scheduleRetry();
+          });
+        } catch {
+          scheduleRetry();
+        }
+      }
+
+      async function startCam(facingMode) {
+        try {
+          if (stream) {
+            stream.getTracks().forEach(t => t.stop());
+            stream = null;
+          }
+          stream = await navigator.mediaDevices.getUserMedia({
+            video: {
+              facingMode,
+              width: { ideal: 1280 },
+              height: { ideal: 720 },
+              frameRate: { ideal: 30, max: 30 }
+            },
+            audio: false
+          });
+          vid.srcObject = stream;
+          hint.style.display = 'none';
+          btnStop.style.display = 'block';
+          await keepScreenAwake();
+          connectObsBridge();
+          if (peer && peer.open) callObsWithStream();
+          else setPill('Cámara activa · Enlazando OBS…', 'on');
+        } catch (err) {
+          alert('No se pudo abrir la cámara del teléfono. Permití acceso a Cámara en Safari y probá de nuevo.');
+        }
+      }
+
+      function stopCam() {
+        try { if (activeCall) activeCall.close(); } catch {}
+        activeCall = null;
+        if (stream) {
+          stream.getTracks().forEach(t => t.stop());
+          stream = null;
+        }
+        vid.srcObject = null;
+        hint.style.display = 'flex';
+        btnStop.style.display = 'none';
+        releaseWakeLock();
+        try { if (dataConn && dataConn.open) dataConn.send({ type: 'IPHONE_BYE' }); } catch {}
+        setPill(dataConn && dataConn.open ? 'Cámara apagada · Conectado a OBS' : 'Cámara apagada', dataConn && dataConn.open ? 'on' : '');
+      }
+
+      window.addEventListener('pagehide', () => {
+        try { if (dataConn && dataConn.open) dataConn.send({ type: 'IPHONE_BYE' }); } catch {}
+      });
+
+      document.getElementById('btnStartBack').addEventListener('click', () => startCam('environment'));
+      document.getElementById('btnStartFront').addEventListener('click', () => startCam('user'));
+      document.getElementById('btnStopCam').addEventListener('click', stopCam);
+
+      document.getElementById('btnSwitchToIphone').addEventListener('click', () => sendRemoteAction('cam-iphone'));
+      document.getElementById('btnSwitchToMac').addEventListener('click', () => sendRemoteAction('cam-mac'));
+      document.getElementById('btnRemoteDuck').addEventListener('click', () => sendRemoteAction('duck'));
+      document.getElementById('btnRemotePrev').addEventListener('click', () => sendRemoteAction('prevCue'));
+      document.getElementById('btnRemoteNext').addEventListener('click', () => sendRemoteAction('nextCue'));
+
+      window.addEventListener('load', connectObsBridge);
+    })();
+  </script>
 </body>
 </html>

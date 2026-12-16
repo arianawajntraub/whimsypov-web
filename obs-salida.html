@@ -196,6 +196,37 @@
     }
     body.is-preview .obs-stage.is-alpha .alpha-preview-hint { display: flex; }
 
+    .iphone-preview-hint {
+      display: none;
+      position: absolute;
+      inset: 0;
+      flex-direction: column;
+      gap: 10px;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      color: #F6F4EF;
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      line-height: 1.45;
+      padding: 36px;
+      background: radial-gradient(circle at 50% 45%, rgba(111,163,151,0.28), rgba(20,20,19,0.92));
+      z-index: 2;
+      pointer-events: none;
+    }
+    body.is-preview .obs-stage.is-iphone-preview .iphone-preview-hint { display: flex; }
+
+    #iphoneCamVideo {
+      display: none;
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      z-index: 1;
+    }
+
     .center-media-layer {
       position: absolute;
       inset: 0;
@@ -534,10 +565,15 @@
 
     <!-- CORREDOR CENTRAL 9:16 -->
     <main class="safe-zone-9x16" id="safeZone9x16">
-      <div class="alpha-preview-hint">HUECO ALFA CÁMARA 1080p<br>(Tu cámara OBS va debajo de esta capa)</div>
+      <div class="alpha-preview-hint">📹 CÁMARA MACBOOK (EN OBS)<br><span style="font-size:12px;opacity:0.78;letter-spacing:0.04em;">En la escena en vivo acá se ve tu cara</span></div>
+      <div class="iphone-preview-hint" id="iphonePreviewHint">
+        <span>🪟 VENTANA EN VIVO (IPHONE)</span>
+        <span id="iphonePreviewSub" style="font-size:12px;opacity:0.84;font-weight:500;">Si el iPhone está apagado, se muestra el mar grabado</span>
+      </div>
 
       <div class="center-media-layer visible" id="centerMediaLayer">
         <video id="centerBgVideo" src="loops/ventana_mar_sol.mp4" autoplay loop muted playsinline></video>
+        <video id="iphoneCamVideo" autoplay muted playsinline></video>
         <img id="szImage" src="" alt="Centro 9:16" style="display:none;">
       </div>
 
@@ -769,8 +805,13 @@
         el.classList.add(cls);
       }
 
+      let iphoneStreamActive = false;
+      let currentIphoneStream = null;
+      let lastAppliedState = null;
+
       async function applyStudioState(s) {
         if (!s || typeof s !== 'object') return;
+        lastAppliedState = s;
         const trMode = s.transitionStyle || 'fade';
         const setText = (id, v) => {
           const el = document.getElementById(id);
@@ -809,15 +850,26 @@
 
         const sz = document.getElementById('safeZone9x16');
         const cLayer = document.getElementById('centerMediaLayer');
+        const ipVid = document.getElementById('iphoneCamVideo');
         const camMode = s.camMode || 'loop';
         const isStandby = camMode === 'standby-black';
         const isAlpha = !isStandby && (camMode === 'obs-alpha' || camMode === 'split');
+        const isIphoneMode = !isStandby && camMode === 'iphone-cam';
 
         stage.classList.toggle('is-standby', isStandby);
         stage.classList.toggle('is-alpha', isAlpha);
+        stage.classList.toggle('is-iphone-preview', isIphoneMode);
         document.body.classList.toggle('is-alpha-obs', isAlpha && !document.body.classList.contains('is-preview'));
         stage.classList.toggle('cinema-16x9', !isStandby && camMode === 'cine-16x9');
         sz.classList.toggle('mode-split', !isStandby && camMode === 'split');
+
+        const ipSub = document.getElementById('iphonePreviewSub');
+        if (ipSub) {
+          const liveOn = iphoneStreamActive || !!s.iphoneConnected;
+          ipSub.textContent = liveOn
+            ? '● iPhone conectado en vivo (saliendo por OBS)'
+            : 'Sin señal del iPhone · Se muestra el mar grabado';
+        }
 
         const loopSrc = s.bgLoopSrc || 'loops/ventana_mar_sol.mp4';
         const bg16 = document.getElementById('bgVideo16x9');
@@ -828,7 +880,24 @@
 
         if (camMode === 'obs-alpha') {
           cLayer.classList.remove('visible');
+          if (ipVid) ipVid.style.display = 'none';
+        } else if (isIphoneMode) {
+          cLayer.classList.add('visible');
+          cLayer.classList.remove('ken-burns', 'is-nd');
+          if (iphoneStreamActive && currentIphoneStream && ipVid) {
+            if (ipVid.srcObject !== currentIphoneStream) ipVid.srcObject = currentIphoneStream;
+            ipVid.style.display = 'block';
+            ipVid.play().catch(() => {});
+            const szImg = document.getElementById('szImage');
+            const bgC = document.getElementById('centerBgVideo');
+            if (szImg) szImg.style.display = 'none';
+            if (bgC) bgC.style.display = 'none';
+          } else {
+            if (ipVid) ipVid.style.display = 'none';
+            await renderMediaSlot(null, document.getElementById('szImage'), document.getElementById('centerBgVideo'), cLayer, loopSrc);
+          }
         } else {
+          if (ipVid) ipVid.style.display = 'none';
           cLayer.classList.add('visible');
           cLayer.classList.toggle('ken-burns', !!(s.centerMedia && s.centerMedia.kind === 'image' && !s.centerMedia.noDerivatives));
           const nextCUrl = s.centerMedia?.url || '';
@@ -929,14 +998,40 @@
         if (saved) applyStudioState(JSON.parse(saved));
       } catch {}
 
-      // Puente en vivo entre navegadores (Chrome/iPad -> OBS Browser Source)
+      // Puente en vivo entre navegadores (Chrome/iPad/iPhone -> OBS Browser Source)
       if (!isPreview && !isMonitor) {
         let obsHostPeer = null;
         let obsRetryTimer = null;
+        let activeIphoneCall = null;
+        const activeDataConns = new Set();
 
         function setMonitorHint(txt) {
           const pill = document.querySelector('.monitor-pill');
           if (pill && txt) pill.textContent = txt;
+        }
+
+        function broadcastToPeers(msg, skipConn) {
+          activeDataConns.forEach((c) => {
+            if (c !== skipConn && c.open) {
+              try { c.send(msg); } catch {}
+            }
+          });
+        }
+
+        function clearIphoneStream(callRef) {
+          if (callRef && activeIphoneCall && callRef !== activeIphoneCall) return;
+          activeIphoneCall = null;
+          currentIphoneStream = null;
+          iphoneStreamActive = false;
+          const ipVid = document.getElementById('iphoneCamVideo');
+          if (ipVid) {
+            ipVid.pause();
+            ipVid.srcObject = null;
+            ipVid.style.display = 'none';
+          }
+          setMonitorHint('SALIDA OBS · ENLAZADO');
+          broadcastToPeers({ type: 'OBS_IPHONE_STATUS', connected: false });
+          if (lastAppliedState) applyStudioState(lastAppliedState);
         }
 
         function initObsPeerHost() {
@@ -954,17 +1049,51 @@
             return;
           }
           obsHostPeer.on('open', () => {
-            setMonitorHint('SALIDA OBS · ENLAZADO');
+            setMonitorHint(iphoneStreamActive ? 'SALIDA OBS · ENLAZADO + IPHONE VIVO' : 'SALIDA OBS · ENLAZADO');
           });
           obsHostPeer.on('connection', (conn) => {
             conn.on('open', () => {
-              try { conn.send({ type: 'OBS_HELLO', ok: true }); } catch {}
+              activeDataConns.add(conn);
+              try { conn.send({ type: 'OBS_HELLO', ok: true, iphoneConnected: iphoneStreamActive }); } catch {}
             });
             conn.on('data', (msg) => {
               if (!msg) return;
               if (msg.type === 'OBS_STATE' && msg.payload) applyStudioState(msg.payload);
               else if (msg.type === 'OBS_GUEST_LEVEL') updateWave(msg.level || 0);
+              else if (msg.type === 'IPHONE_BYE') clearIphoneStream(null);
+              else if (msg.type === 'REMOTE_ACTION' && msg.action) broadcastToPeers(msg, conn);
             });
+            conn.on('close', () => activeDataConns.delete(conn));
+            conn.on('error', () => activeDataConns.delete(conn));
+          });
+          obsHostPeer.on('call', (call) => {
+            try {
+              if (activeIphoneCall && activeIphoneCall !== call) {
+                try { activeIphoneCall.close(); } catch {}
+              }
+              activeIphoneCall = call;
+              call.answer();
+              call.on('stream', (remoteStream) => {
+                currentIphoneStream = remoteStream;
+                iphoneStreamActive = true;
+                const ipVid = document.getElementById('iphoneCamVideo');
+                if (ipVid) {
+                  ipVid.srcObject = remoteStream;
+                  ipVid.muted = true;
+                  ipVid.play().catch(() => {});
+                }
+                remoteStream.getVideoTracks().forEach((tr) => {
+                  tr.addEventListener('ended', () => clearIphoneStream(call));
+                });
+                setMonitorHint('SALIDA OBS · ENLAZADO + IPHONE VIVO');
+                broadcastToPeers({ type: 'OBS_IPHONE_STATUS', connected: true });
+                if (lastAppliedState) applyStudioState(lastAppliedState);
+              });
+              call.on('close', () => clearIphoneStream(call));
+              call.on('error', () => clearIphoneStream(call));
+            } catch {
+              clearIphoneStream(call);
+            }
           });
           obsHostPeer.on('disconnected', () => {
             setTimeout(() => {

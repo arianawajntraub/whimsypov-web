@@ -10,12 +10,12 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="studio/studio.css?v=20261215a">
+  <link rel="stylesheet" href="studio/studio.css?v=20261216a">
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js" defer></script>
-  <script src="studio/vault.js?v=20261215a" defer></script>
-  <script src="studio/audio-engine.js?v=20261215a" defer></script>
-  <script src="studio/editorial.js?v=20261215a" defer></script>
-  <script src="studio/app.js?v=20261215a" defer></script>
+  <script src="studio/vault.js?v=20261216a" defer></script>
+  <script src="studio/audio-engine.js?v=20261216a" defer></script>
+  <script src="studio/editorial.js?v=20261216a" defer></script>
+  <script src="studio/app.js?v=20261216a" defer></script>
 </head>
 <body class="notranslate" translate="no">
   <!-- TOPBAR UNIFICADA (48px) -->
@@ -227,17 +227,18 @@
             </div>
           </div>
           <div class="cabin-monitor-wrap" id="cabinMonitorWrap">
-            <iframe id="cabinMonitorIframe" src="obs-salida.html?preview=1&v=20261215a"></iframe>
+            <iframe id="cabinMonitorIframe" src="obs-salida.html?preview=1&v=20261216a"></iframe>
             <div id="ghost9x16Guide" class="ghost-9x16-guide on"></div>
           </div>
           <div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:6px;">
             <button type="button" id="btnStandbyBlack" class="btn btn-sm" title="Deja OBS en negro limpio antes de tocar Grabar para arrancar la Apertura desde cero sin editar">⏸ En gatera</button>
             <button type="button" id="btnPlayOpeningAir" class="btn btn-coral btn-sm" title="Tecla A · Lanzar apertura audiovisual de 12s a pantalla completa 16:9 con música (vuelve sola al terminar)">🎬 Apertura (12s)</button>
-            <button type="button" class="btn btn-sm cam-mode-btn" data-cam="loop">Fondo Loop</button>
-            <button type="button" class="btn btn-sm cam-mode-btn" data-cam="obs-alpha">Cámara OBS 1080p</button>
-            <button type="button" class="btn btn-sm cam-mode-btn" data-cam="split">Split 9:16</button>
-            <button type="button" class="btn btn-sm cam-mode-btn" data-cam="cine-16x9">Cine 16:9</button>
-            <button type="button" class="btn btn-sm cam-mode-btn" data-cam="nota">Tarjeta Nota</button>
+            <button type="button" class="btn btn-sm cam-mode-btn" data-cam="obs-alpha" title="Tecla 1 · Muestra tu cámara de la MacBook en el centro 9:16">📹 1 · Yo (MacBook)</button>
+            <button type="button" id="btnCamIphone" class="btn btn-sm cam-mode-btn" data-cam="iphone-cam" title="Tecla 2 · Poncha en vivo el iPhone mirando la ventana (si no está conectado, muestra el mar grabado)">🪟 2 · Ventana (iPhone)</button>
+            <button type="button" class="btn btn-sm cam-mode-btn" data-cam="split" title="Tecla 3 · Tu cara abajo y foto/video elegido arriba en 9:16">🪞 3 · Yo + Foto</button>
+            <button type="button" class="btn btn-sm cam-mode-btn" data-cam="loop" title="Tecla 4 · Video grabado del mar o foto elegida sin tu cámara">🌊 4 · Mar grabado</button>
+            <button type="button" class="btn btn-sm cam-mode-btn" data-cam="cine-16x9" title="Tecla V · Foto o video horizontal ocupando toda la pantalla 16:9">🎥 Pantalla llena</button>
+            <button type="button" class="btn btn-sm cam-mode-btn" data-cam="nota" title="Muestra tarjeta de invitado/audio Nota al Margen">🎙️ Tarjeta Nota</button>
             <button type="button" id="btnToggleBumper" class="btn btn-sm">Placa ON/OFF</button>
             <select id="cabinTransitionSelect" class="tb-select" title="Transición al ponchar fotos" style="font-size:0.64rem;padding:3px 6px;">
               <option value="fade">Transición: Fundido suave</option>
@@ -246,9 +247,11 @@
               <option value="cut">Transición: Corte seco</option>
             </select>
           </div>
-          <div style="margin-top:6px;padding-top:6px;border-top:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:6px;">
+          <div style="margin-top:6px;padding-top:6px;border-top:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
             <span style="font-size:0.62rem;font-weight:800;letter-spacing:0.05em;color:var(--sand);">VENTANAL VIVO (PUNTA DEL ESTE)</span>
-            <select id="cabinBgLoopSelect" class="tb-select" title="Elegir vista real del ventanal en el centro 9:16" style="font-size:0.64rem;max-width:168px;">
+            <div style="display:flex;align-items:center;gap:6px;">
+              <button type="button" id="btnShareIphoneCam" class="btn btn-sm btn-sage" title="Copia el enlace para abrir la cámara de tu ventana desde el iPhone">📱 Abrir cámara en iPhone</button>
+              <select id="cabinBgLoopSelect" class="tb-select" title="Elegir vista real del ventanal en el centro 9:16" style="font-size:0.64rem;max-width:168px;">
               <option value="loops/ventana_mar_sol.mp4">☀️ Ventana mar con sol</option>
               <option value="loops/ventana_mar_nublado.mp4">☁️ Ventana mar nublado</option>
               <option value="loops/teloleo_lluvia_tejas.mp4">🌧️ Lluvia sobre tejas</option>
