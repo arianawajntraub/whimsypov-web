@@ -87,7 +87,11 @@ const CORE_FEEDS = [
   { id: 'thetorah', name: 'TheTorah.com', url: 'https://www.thetorah.com/rss.xml', siteUrl: 'https://www.thetorah.com/', defaultCat: 'hilo', defaultLens: 'La Biblia y filología antigua', defaultRights: 'read_only', sourceRole: 'archivo', clock: '🇮🇱 JAFFA / JERUSALÉN', handle: '@thetorah_com' },
   { id: 'marginalia-rev', name: 'Marginalia Review of Books', url: 'https://themarginaliareview.com/feed/', siteUrl: 'https://themarginaliareview.com/', defaultCat: 'hilo', defaultLens: 'La Biblia y filología antigua', defaultRights: 'read_only', sourceRole: 'archivo', clock: '🇺🇸 NUEVA YORK (EST)', handle: '@marginaliarb' },
   { id: 'creativecommons', name: 'Creative Commons Blog', url: 'https://creativecommons.org/blog/feed/', siteUrl: 'https://creativecommons.org/blog/', defaultCat: 'clima', defaultLens: 'Innovación abierta (Open Innovation)', defaultRights: 'check_cc0', sourceRole: 'evidencia', clock: '🇺🇸 NUEVA YORK (EST)', handle: '@creativecommons' },
-  { id: 'mit-medialab', name: 'MIT Media Lab', url: 'https://www.media.mit.edu/feed.rss', siteUrl: 'https://www.media.mit.edu/', defaultCat: 'clima', defaultLens: 'Innovación en la educación', defaultRights: 'read_only', sourceRole: 'evidencia', clock: '🇺🇸 NUEVA YORK (EST)', handle: '@medialab' },
+  { id: 'mit-news', name: 'MIT News', url: 'https://news.mit.edu/rss/feed', siteUrl: 'https://news.mit.edu/', defaultCat: 'clima', defaultLens: 'IA y tecnología', defaultRights: 'read_only', sourceRole: 'investigacion', clock: '🇺🇸 BOSTON (EST)', handle: '@MIT' },
+  { id: 'wyss-harvard', name: 'Wyss Institute (Harvard)', url: 'https://wyss.harvard.edu/feed/', siteUrl: 'https://wyss.harvard.edu/', defaultCat: 'clima', defaultLens: 'IA y tecnología', defaultRights: 'read_only', sourceRole: 'investigacion', clock: '🇺🇸 BOSTON (EST)', handle: '@wyssinstitute' },
+  { id: 'rtbc', name: 'Reasons to be Cheerful', url: 'https://reasonstobecheerful.world/feed/', siteUrl: 'https://reasonstobecheerful.world/', defaultCat: 'clima', defaultLens: 'Innovación abierta (Open Innovation)', defaultRights: 'read_only', sourceRole: 'evidencia', clock: '🇺🇸 NUEVA YORK (EST)', handle: '@cheerfulreasons' },
+  { id: 'gnn-science', name: 'Good News · Ciencia y Tech', url: 'https://www.goodnewsnetwork.org/category/news/science/feed/', siteUrl: 'https://www.goodnewsnetwork.org/category/news/science/', defaultCat: 'clima', defaultLens: 'IA y tecnología', defaultRights: 'read_only', sourceRole: 'evidencia', clock: '🇺🇸 NUEVA YORK (EST)', handle: '@goodnewsnetwork' },
+  { id: 'ieee-spectrum', name: 'IEEE Spectrum', url: 'https://spectrum.ieee.org/feeds/feed.rss', siteUrl: 'https://spectrum.ieee.org/', defaultCat: 'clima', defaultLens: 'IA y tecnología', defaultRights: 'read_only', sourceRole: 'investigacion', clock: '🇺🇸 NUEVA YORK (EST)', handle: '@IEEESpectrum' },
   { id: 'restofworld', name: 'Rest of World', url: 'https://restofworld.org/feed/latest/rss', siteUrl: 'https://restofworld.org/', defaultCat: 'clima', defaultLens: 'IA y tecnología', defaultRights: 'read_only', sourceRole: 'evidencia', clock: '🇺🇸 NUEVA YORK (EST)', handle: '@restofworld' },
   { id: 'mit-tech', name: 'MIT Technology Review', url: 'https://www.technologyreview.com/feed/', siteUrl: 'https://www.technologyreview.com/', defaultCat: 'clima', defaultLens: 'IA y tecnología', defaultRights: 'read_only', sourceRole: 'evidencia', clock: '🇺🇸 NUEVA YORK (EST)', handle: '@techreview' },
   { id: 'mubi', name: 'MUBI Notebook', url: 'https://mubi.com/notebook/posts.rss', siteUrl: 'https://mubi.com/en/notebook', defaultCat: 'transito', defaultLens: 'Cine', defaultRights: 'read_only', sourceRole: 'caso_visual', clock: '🇬🇧 LONDRES (GMT)', handle: '@mubinotebook' },
@@ -100,7 +104,9 @@ const CORE_FEEDS = [
 ];
 
 const WEEKLY_SUGGESTED_FEEDS = [
-  { id: 'nature-culture', name: 'MIT Technology Review', url: 'https://www.technologyreview.com/feed/', reason: 'Cruza IA, física y sociedad sin humo corporativo como tus Minutas sobre sesgos.', lens: 'IA y tecnología', cat: 'clima' },
+  { id: 'nature-culture', name: 'MIT News · Innovación', url: 'https://news.mit.edu/rss/feed', reason: 'Avances concretos en materiales, robótica blanda, salud y energía limpia directa de laboratorio.', lens: 'IA y tecnología', cat: 'clima' },
+  { id: 'wyss-harvard', name: 'Wyss Institute (Harvard)', url: 'https://wyss.harvard.edu/feed/', reason: 'Bioingeniería y medicina regenerativa aplicada con investigadoras al frente.', lens: 'IA y tecnología', cat: 'clima' },
+  { id: 'rtbc', name: 'Reasons to be Cheerful', url: 'https://reasonstobecheerful.world/feed/', reason: 'Soluciones reales verificadas en ciudades, energía pasiva, economía circular y educación.', lens: 'Innovación abierta (Open Innovation)', cat: 'clima' },
   { id: 'marginalian', name: 'The Marginalian (Maria Popova)', url: 'https://www.themarginalian.org/feed/', reason: 'Alta sintonía con tus Minutas W sobre poesía, cartas y científicas pioneras (paridad 80/20).', lens: 'Poesía', cat: 'arrobar' },
   { id: 'atlasobscura', name: 'Atlas Obscura', url: 'https://www.atlasobscura.com/feeds/latest', reason: 'Conecta con el éxito de Madre Cava / Gonzalo Fonseca y objetos raros del mundo.', lens: 'Conocimiento aborigen y ancestral', cat: 'transito' },
   { id: 'mubi', name: 'MUBI Notebook', url: 'https://mubi.com/en/notebook/posts.rss', reason: 'Ideal para continuar tu línea de David Lynch, Agnès Varda y Jodorowsky.', lens: 'Cine', cat: 'transito' },
@@ -118,7 +124,7 @@ const EIGHTEEN_LENSES = [
   { name: 'La Biblia y filología antigua', words: ['bible', 'hebrew', 'manuscript', 'scroll', 'ancient', 'script', 'aramaic', 'bibl', 'manuscrito', 'hebreo', 'pergamino'] },
   { name: 'Innovación abierta (Open Innovation)', words: ['open source', 'public domain', 'citizen', 'commons', 'cc0', 'open access', 'dominio público', 'abierto', 'comunitario'] },
   { name: 'Innovación en la educación', words: ['school', 'teach', 'student', 'learn', 'pedagog', 'educa', 'escuela', 'maestro', 'taller', 'aprender'] },
-  { name: 'IA y tecnología', words: ['ai', 'algorithm', 'robot', 'machine', 'digital', 'computer', 'software', 'inteligencia artificial', 'algoritmo', 'código', 'excel'] },
+  { name: 'IA y tecnología', words: ['ai', 'algorithm', 'robot', 'machine', 'digital', 'computer', 'software', 'inteligencia artificial', 'algoritmo', 'código', 'excel', 'breakthrough', 'biotech', 'chip', 'solar', 'minigrid', 'semiconductor', 'bionic', 'prosthetic', 'battery', 'energy-saving', 'clean energy', 'organ-on-a-chip'] },
   { name: 'Grandes ideas y filosofía', words: ['philosoph', 'ethics', 'banality', 'thought', 'essay', 'arendt', 'filosof', 'ética', 'pensamiento', 'idea'] },
   { name: 'Cine', words: ['film', 'cinema', 'movie', 'director', 'animation', 'short', 'camera', 'video', 'vimeo', 'youtube', 'cine', 'película', 'corto', 'animación', 'documental'] },
   { name: 'Poesía', words: ['poem', 'poetry', 'verse', 'poet', 'haiku', 'lyric', 'poesía', 'poema', 'verso', 'poeta'] },
@@ -134,6 +140,7 @@ const EIGHTEEN_LENSES = [
 
 // Carpetas temáticas sugeridas para «Cuando hablemos de [X]»
 const TOPIC_BUCKETS = [
+  { key: 'Tech positiva', words: ['breakthrough', 'solar', 'minigrid', 'bionic', 'prosthetic', 'chip', 'dialysis', 'chemo', 'non-hormonal', 'recycle', 'energy-saving', 'semiconductor', 'biotech', 'biodegradable', 'clean energy', 'passive solar', 'assistive', 'restores', 'without heaters', 'shapeshifting', 'cooking oil', 'solución', 'prótesis', 'energía limpia', 'recicl'] },
   { key: 'Papel', words: ['paper', 'print', 'book', 'sketch', 'scroll', 'manuscript', 'notebook', 'papel', 'libro', 'cuaderno', 'imprenta', 'cartón'] },
   { key: 'Árbol', words: ['tree', 'forest', 'wood', 'bark', 'moss', 'root', 'leaf', 'árbol', 'bosque', 'madera', 'raíz', 'hoja'] },
   { key: 'Animal', words: ['animal', 'bird', 'whale', 'bee', 'insect', 'fauna', 'species', 'beast', 'pájaro', 'ballena', 'abeja', 'especie'] },
@@ -774,11 +781,16 @@ const HIGH_SIGNAL_FEED_IDS = new Set([
   'pdr', 'colossal', 'fad', 'artnet', 'artnews', 'hyperallergic', 'mubi',
   'nature', 'nature-neuro', 'nature-humbehav', 'elife', 'neuroscience-news',
   'knowable', 'quanta', 'aeon', 'marginalian', 'vam', 'bhl',
-  'sapiens', 'minutaw', 'sobreciencia-uy', 'nexciencia-uba'
+  'sapiens', 'minutaw', 'sobreciencia-uy', 'nexciencia-uba',
+  'wyss-harvard', 'rtbc', 'gnn-science', 'ieee-spectrum', 'mit-news'
 ]);
+
+const CONSTRUCTIVE_TECH_RE = /\b(breakthrough|restores?|cures?|chemo|dialysis|non-hormonal|organ-on-a-chip|fallopian tube chip|bionic|prosthetic|passive solar|minigrid|energy-saving|clean energy|biodegradable|shapeshifting|turn(?:s|ed|ing)? .{1,28} into|without heaters|new leaf|assistive|water purification|solar|microgrid|rehabilitat|regenerat|contracept|fuel burnup)\b/i;
+const TECH_NOISE_RE = /(?:^the download:|anti-smuggling|not-quite-breakthroughs|gamble|layoffs|antitrust|lawsuit|quarterly earnings|stock price|sanctions|tariffs)/i;
 
 function computeWhimsyScore(item) {
   const hay = `${item.title || ''} ${item.summary || ''} ${stripTags(item.cleanReaderHtml || '')}`.toLowerCase();
+  const titleSum = `${item.title || ''} ${item.summary || ''}`;
   const reasons = [];
 
   // 1. Coincidencias reales en las 18 Lentes (sin contar fallback defaultLens) -> hasta +32
@@ -823,12 +835,21 @@ function computeWhimsyScore(item) {
   const wordPts = item.suggestedWord ? 8 : 0;
   const hiloPts = (item.hiloRojo && (item.hiloRojo.matchScore || 0) >= 2) ? 6 : 0;
 
-  // 5. Fuente curada + frescura suave (últimos 10 días) -> hasta +16
+  // 5. Tecnología constructiva y soluciones reales -> +14 | Ruido corporativo/doom -> -24
+  let techGoodPts = 0;
+  const hasTechOrScienceLens = (item.lenses || []).some(l => /(IA y tecnología|Ciencia y buenas noticias|Innovación abierta|Innovación en la educación|Física|Botánica)/i.test(l));
+  if ((CONSTRUCTIVE_TECH_RE.test(titleSum) && hasTechOrScienceLens) || ['wyss-harvard', 'rtbc', 'gnn-science'].includes(item.feedId)) {
+    techGoodPts = 14;
+    reasons.unshift('Tech positiva');
+  }
+  const noisePenalty = TECH_NOISE_RE.test(titleSum) ? -24 : 0;
+
+  // 6. Fuente curada + frescura suave (últimos 10 días) -> hasta +16
   const feedPts = HIGH_SIGNAL_FEED_IDS.has(item.feedId) ? 6 : 0;
   const ageDays = Math.max(0, (Date.now() - new Date(item.publishedAt).getTime()) / 86400000);
   const freshPts = ageDays <= 10 ? Math.round(10 - ageDays) : 0;
 
-  const total = Math.min(100, Math.max(1, Math.round(lensPts + signalPts + mediaPts + wordPts + hiloPts + feedPts + freshPts)));
+  const total = Math.min(100, Math.max(1, Math.round(lensPts + signalPts + mediaPts + wordPts + hiloPts + techGoodPts + noisePenalty + feedPts + freshPts)));
   return {
     whimsyScore: total,
     whimsyReasons: reasons.slice(0, 2)
@@ -919,6 +940,9 @@ function suggestBucketAndAngle(item) {
     let sc = 0;
     for (const w of tb.words) {
       if (hay.includes(w)) sc += 1;
+    }
+    if (tb.key === 'Tech positiva' && ['wyss-harvard', 'rtbc', 'gnn-science', 'ieee-spectrum', 'mit-news'].includes(item.feedId) && CONSTRUCTIVE_TECH_RE.test(hay)) {
+      sc += 2;
     }
     if (sc > bestScore) {
       bestScore = sc;
