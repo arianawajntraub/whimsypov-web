@@ -92,6 +92,14 @@ const CORE_FEEDS = [
   { id: 'rtbc', name: 'Reasons to be Cheerful', url: 'https://reasonstobecheerful.world/feed/', siteUrl: 'https://reasonstobecheerful.world/', defaultCat: 'clima', defaultLens: 'Innovación abierta (Open Innovation)', defaultRights: 'read_only', sourceRole: 'evidencia', clock: '🇺🇸 NUEVA YORK (EST)', handle: '@cheerfulreasons' },
   { id: 'gnn-science', name: 'Good News · Ciencia y Tech', url: 'https://www.goodnewsnetwork.org/category/news/science/feed/', siteUrl: 'https://www.goodnewsnetwork.org/category/news/science/', defaultCat: 'clima', defaultLens: 'IA y tecnología', defaultRights: 'read_only', sourceRole: 'evidencia', clock: '🇺🇸 NUEVA YORK (EST)', handle: '@goodnewsnetwork' },
   { id: 'ieee-spectrum', name: 'IEEE Spectrum', url: 'https://spectrum.ieee.org/feeds/feed.rss', siteUrl: 'https://spectrum.ieee.org/', defaultCat: 'clima', defaultLens: 'IA y tecnología', defaultRights: 'read_only', sourceRole: 'investigacion', clock: '🇺🇸 NUEVA YORK (EST)', handle: '@IEEESpectrum' },
+  { id: 'nasa-iotd', name: 'NASA · Imagen del Día', url: 'https://www.nasa.gov/feeds/iotd-feed/', siteUrl: 'https://www.nasa.gov/image-of-the-day/', defaultCat: 'clima', defaultLens: 'Física', defaultRights: 'own_cc0', sourceRole: 'archivo', clock: '🇺🇸 HOUSTON / CABO CAÑAVERAL', handle: '@NASA' },
+  { id: 'nasa-earth', name: 'NASA Earth Observatory', url: 'https://earthobservatory.nasa.gov/feeds/earth-observatory.rss', siteUrl: 'https://earthobservatory.nasa.gov/', defaultCat: 'clima', defaultLens: 'Los colores', defaultRights: 'own_cc0', sourceRole: 'archivo', clock: '🇺🇸 WASHINGTON (EST)', handle: '@NASAEarth' },
+  { id: 'esa-space', name: 'ESA · Espacio (Europa)', url: 'https://www.esa.int/rssfeed/Our_Activities/Space_Science', siteUrl: 'https://www.esa.int/', defaultCat: 'clima', defaultLens: 'Física', defaultRights: 'check_cc0', sourceRole: 'investigacion', clock: '🇫🇷 PARÍS (CET)', handle: '@esa' },
+  { id: 'new-atlas', name: 'New Atlas (Tech usable)', url: 'https://newatlas.com/index.rss', siteUrl: 'https://newatlas.com/', defaultCat: 'clima', defaultLens: 'IA y tecnología', defaultRights: 'read_only', sourceRole: 'evidencia', clock: '🇦🇺 MELBOURNE / GLOBAL', handle: '@nwtls' },
+  { id: 'dezeen-tech', name: 'Dezeen · Tech y Diseño', url: 'https://www.dezeen.com/technology/feed/', siteUrl: 'https://www.dezeen.com/technology/', defaultCat: 'transito', defaultLens: 'IA y tecnología', defaultRights: 'read_only', sourceRole: 'caso_visual', clock: '🇬🇧 LONDRES (GMT)', handle: '@dezeen' },
+  { id: 'ifixit', name: 'iFixit (Reparar y abrir)', url: 'https://www.ifixit.com/News/rss', siteUrl: 'https://www.ifixit.com/News', defaultCat: 'clima', defaultLens: 'Innovación abierta (Open Innovation)', defaultRights: 'read_only', sourceRole: 'evidencia', clock: '🇺🇸 CALIFORNIA (PST)', handle: '@iFixit' },
+  { id: '99pi', name: '99% Invisible', url: 'https://99percentinvisible.org/feed/', siteUrl: 'https://99percentinvisible.org/', defaultCat: 'transito', defaultLens: 'Arte', defaultRights: 'read_only', sourceRole: 'ensayo_colega', clock: '🇺🇸 CALIFORNIA (PST)', handle: '@99piorg' },
+  { id: 'atlas-obscura', name: 'Atlas Obscura', url: 'https://www.atlasobscura.com/feeds/latest', siteUrl: 'https://www.atlasobscura.com/', defaultCat: 'transito', defaultLens: 'Conocimiento aborigen y ancestral', defaultRights: 'read_only', sourceRole: 'archivo', clock: '🇺🇸 NUEVA YORK (EST)', handle: '@atlasobscura' },
   { id: 'restofworld', name: 'Rest of World', url: 'https://restofworld.org/feed/latest/rss', siteUrl: 'https://restofworld.org/', defaultCat: 'clima', defaultLens: 'IA y tecnología', defaultRights: 'read_only', sourceRole: 'evidencia', clock: '🇺🇸 NUEVA YORK (EST)', handle: '@restofworld' },
   { id: 'mit-tech', name: 'MIT Technology Review', url: 'https://www.technologyreview.com/feed/', siteUrl: 'https://www.technologyreview.com/', defaultCat: 'clima', defaultLens: 'IA y tecnología', defaultRights: 'read_only', sourceRole: 'evidencia', clock: '🇺🇸 NUEVA YORK (EST)', handle: '@techreview' },
   { id: 'mubi', name: 'MUBI Notebook', url: 'https://mubi.com/notebook/posts.rss', siteUrl: 'https://mubi.com/en/notebook', defaultCat: 'transito', defaultLens: 'Cine', defaultRights: 'read_only', sourceRole: 'caso_visual', clock: '🇬🇧 LONDRES (GMT)', handle: '@mubinotebook' },
@@ -141,6 +149,8 @@ const EIGHTEEN_LENSES = [
 // Carpetas temáticas sugeridas para «Cuando hablemos de [X]»
 const TOPIC_BUCKETS = [
   { key: 'Tech positiva', words: ['breakthrough', 'solar', 'minigrid', 'bionic', 'prosthetic', 'chip', 'dialysis', 'chemo', 'non-hormonal', 'recycle', 'energy-saving', 'semiconductor', 'biotech', 'biodegradable', 'clean energy', 'passive solar', 'assistive', 'restores', 'without heaters', 'shapeshifting', 'cooking oil', 'solución', 'prótesis', 'energía limpia', 'recicl'] },
+  { key: 'Tech usable', words: ['gadget', 'device', 'wearable', 'repair', 'teardown', 'tool', 'stove', 'heater', 'glasses', 'camera', 'bike', 'chair', 'lamp', 'portable', 'modular', 'battery', 'prototype', 'design', 'reparar', 'objeto', 'diseño industrial', 'herramienta', 'usable'] },
+  { key: 'Espacio y NASA', words: ['nasa', 'esa', 'space', 'planet', 'orbit', 'satellite', 'telescope', 'moon', 'mars', 'mercury', 'bepicolombo', 'astronaut', 'comet', 'galaxy', 'star', 'supernova', 'heliosphere', 'earth observatory', 'espacio', 'planeta', 'satélite', 'órbita', 'luna', 'marte'] },
   { key: 'Papel', words: ['paper', 'print', 'book', 'sketch', 'scroll', 'manuscript', 'notebook', 'papel', 'libro', 'cuaderno', 'imprenta', 'cartón'] },
   { key: 'Árbol', words: ['tree', 'forest', 'wood', 'bark', 'moss', 'root', 'leaf', 'árbol', 'bosque', 'madera', 'raíz', 'hoja'] },
   { key: 'Animal', words: ['animal', 'bird', 'whale', 'bee', 'insect', 'fauna', 'species', 'beast', 'pájaro', 'ballena', 'abeja', 'especie'] },
@@ -782,7 +792,8 @@ const HIGH_SIGNAL_FEED_IDS = new Set([
   'nature', 'nature-neuro', 'nature-humbehav', 'elife', 'neuroscience-news',
   'knowable', 'quanta', 'aeon', 'marginalian', 'vam', 'bhl',
   'sapiens', 'minutaw', 'sobreciencia-uy', 'nexciencia-uba',
-  'wyss-harvard', 'rtbc', 'gnn-science', 'ieee-spectrum', 'mit-news'
+  'wyss-harvard', 'rtbc', 'gnn-science', 'ieee-spectrum', 'mit-news',
+  'nasa-iotd', 'nasa-earth', 'esa-space', 'new-atlas', 'dezeen-tech', 'ifixit', '99pi', 'atlas-obscura'
 ]);
 
 const CONSTRUCTIVE_TECH_RE = /\b(breakthrough|restores?|cures?|chemo|dialysis|non-hormonal|organ-on-a-chip|fallopian tube chip|bionic|prosthetic|passive solar|minigrid|energy-saving|clean energy|biodegradable|shapeshifting|turn(?:s|ed|ing)? .{1,28} into|without heaters|new leaf|assistive|water purification|solar|microgrid|rehabilitat|regenerat|contracept|fuel burnup)\b/i;
@@ -835,12 +846,18 @@ function computeWhimsyScore(item) {
   const wordPts = item.suggestedWord ? 8 : 0;
   const hiloPts = (item.hiloRojo && (item.hiloRojo.matchScore || 0) >= 2) ? 6 : 0;
 
-  // 5. Tecnología constructiva y soluciones reales -> +14 | Ruido corporativo/doom -> -24
+  // 5. Tecnología constructiva, tech usable, espacio NASA/ESA y diseño invisible -> boost | Ruido corporativo -> -24
   let techGoodPts = 0;
   const hasTechOrScienceLens = (item.lenses || []).some(l => /(IA y tecnología|Ciencia y buenas noticias|Innovación abierta|Innovación en la educación|Física|Botánica)/i.test(l));
   if ((CONSTRUCTIVE_TECH_RE.test(titleSum) && hasTechOrScienceLens) || ['wyss-harvard', 'rtbc', 'gnn-science'].includes(item.feedId)) {
     techGoodPts = 14;
     reasons.unshift('Tech positiva');
+  } else if (!TECH_NOISE_RE.test(titleSum) && ['nasa-iotd', 'nasa-earth', 'esa-space'].includes(item.feedId)) {
+    techGoodPts = 10;
+    reasons.unshift(item.feedId.startsWith('nasa') ? 'Espacio CC0' : 'Espacio');
+  } else if (!TECH_NOISE_RE.test(titleSum) && ['new-atlas', 'dezeen-tech', 'ifixit', '99pi'].includes(item.feedId)) {
+    techGoodPts = 10;
+    reasons.unshift(item.feedId === '99pi' ? 'Diseño invisible' : 'Tech usable');
   }
   const noisePenalty = TECH_NOISE_RE.test(titleSum) ? -24 : 0;
 
@@ -942,6 +959,12 @@ function suggestBucketAndAngle(item) {
       if (hay.includes(w)) sc += 1;
     }
     if (tb.key === 'Tech positiva' && ['wyss-harvard', 'rtbc', 'gnn-science', 'ieee-spectrum', 'mit-news'].includes(item.feedId) && CONSTRUCTIVE_TECH_RE.test(hay)) {
+      sc += 2;
+    }
+    if (tb.key === 'Espacio y NASA' && ['nasa-iotd', 'nasa-earth', 'esa-space'].includes(item.feedId)) {
+      sc += 2;
+    }
+    if (tb.key === 'Tech usable' && ['new-atlas', 'dezeen-tech', 'ifixit'].includes(item.feedId)) {
       sc += 2;
     }
     if (sc > bestScore) {
