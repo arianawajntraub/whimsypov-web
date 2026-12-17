@@ -217,12 +217,14 @@
     read_only: { cls: 'r-read_only', label: '🔴 Solo lectura (prensa)', short: '🔴 Solo lectura', canAir: false }
   };
 
+  const ROUNDUP_TITLE_RE = /^\s*(?:rushes\s*\||weekly\s+roundup|morning\s+briefing|links\s+for\s+|weekend\s+reads)/i;
   const SOURCE_ROLE_META = {
     investigacion: { short: '🧪 Investigación', label: '🧪 Investigación primaria', guide: 'Dato verificable para tu cuerpo principal' },
     caso_visual: { short: '🎨 Caso visual', label: '🎨 Caso visual / Artista', guide: 'Saltar a la artista para epígrafes, video y permiso' },
     archivo: { short: '🏛️ Archivo / Objeto', label: '🏛️ Archivo / Objeto histórico', guide: 'Antecedente histórico y láminas de colección' },
     ensayo_colega: { short: '🧭 Mapa de fuentes', label: '🧭 Mapa de fuentes (Colega)', guide: 'Desarmar hacia 1 fuente primaria o citar en Vitrina' },
     archivo_propio: { short: '✍️ Archivo propio', label: '✍️ Archivo propio Whimsy', guide: 'Material propio de La Minuta W / Mediateca' },
+    boletin: { short: '📋 Boletín variado', label: '📋 Boletín variado (varios temas)', guide: 'Resumen de enlaces sueltos: cada párrafo habla de algo distinto' },
     evidencia: { short: '🌍 Evidencia en marcha', label: '🌍 Evidencia en marcha', guide: 'Caso concreto y verificable en curso' }
   };
 
@@ -237,6 +239,7 @@
   function getItemSourceRole(it) {
     if (!it) return SOURCE_ROLE_META.evidencia;
     if (it.origin === 'vault' || it.feedId === 'minutaw') return SOURCE_ROLE_META.archivo_propio;
+    if (ROUNDUP_TITLE_RE.test(it.title || '')) return SOURCE_ROLE_META.boletin;
     if (it.sourceRole && SOURCE_ROLE_META[it.sourceRole]) return SOURCE_ROLE_META[it.sourceRole];
     const fid = (it.feedId || '').toLowerCase();
     if (['quanta', 'nautilus', 'sobreciencia-uy', 'nexciencia-uba', 'smithsonian-smart', 'nature', 'nature-neuro', 'nature-humbehav', 'elife', 'neuroscience-news', 'knowable'].includes(fid)) return SOURCE_ROLE_META.investigacion;
@@ -995,7 +998,8 @@
     const lBoost = (it.lenses || []).reduce((acc, ln) => acc + Number(boosts.lenses?.[ln] || 0), 0);
     const savedBoost = (state.savedIds || []).includes(it.id) ? 8 : 0;
     const customBoost = it.origin === 'custom' ? 25 : 0;
-    return Math.max(0, Math.min(120, Math.round(base + fBoost + lBoost + savedBoost + customBoost)));
+    const roundupPenalty = ROUNDUP_TITLE_RE.test(it.title || '') ? -35 : 0;
+    return Math.max(0, Math.min(120, Math.round(base + fBoost + lBoost + savedBoost + customBoost + roundupPenalty)));
   }
 
   function adjustAlgoBoost(it, delta) {
@@ -1279,17 +1283,53 @@
     return 'evidencias/aris_cuaderno_boceto.jpg';
   }
 
+  const JUNK_IMG_RE = /(?:^|[\/_-])(?:logo[-_.]|site-logo|brand-logo|wordmark|favicon|apple-touch-icon|avatar[-_.]|placeholder[-_.]|spacer\.gif|pixel\.gif)/i;
+
+  function getVideoEmbedInfo(url = '', embedUrl = '') {
+    const raw = String(url || embedUrl || '').trim();
+    const ytMatch = raw.match(/(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/i)
+      || String(embedUrl || '').match(/(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/i);
+    if (ytMatch) {
+      const id = ytMatch[1];
+      return {
+        isEmbed: true,
+        embedUrl: `https://www.youtube-nocookie.com/embed/${id}?rel=0`,
+        poster: `https://i.ytimg.com/vi/${id}/hqdefault.jpg`
+      };
+    }
+    const vmMatch = raw.match(/vimeo\.com\/(?:video\/)?(\d+)/i);
+    if (vmMatch) {
+      return {
+        isEmbed: true,
+        embedUrl: `https://player.vimeo.com/video/${vmMatch[1]}`,
+        poster: ''
+      };
+    }
+    if (embedUrl && !/\.(?:mp4|webm|mov)(?:\?|$)/i.test(raw) && !raw.startsWith('blob:')) {
+      return { isEmbed: true, embedUrl, poster: '' };
+    }
+    return { isEmbed: false, embedUrl: '', poster: '' };
+  }
+
   function getItemMediaList(it) {
     if (!it) return [];
     const list = [];
     const seenImgMap = new Map();
-    const normImgKey = (u) => String(u || '').split('?')[0].replace(/-\d{2,4}x\d{2,4}(?=\.(?:jpe?g|png|webp|gif)$)/i, '').toLowerCase();
+    const normImgKey = (u) => {
+      let effective = String(u || '');
+      try {
+        const inner = new URL(effective).searchParams.get('url');
+        if (inner) effective = decodeURIComponent(inner);
+      } catch {}
+      return effective.split('?')[0].replace(/-\d{2,4}x\d{2,4}(?=\.(?:jpe?g|png|webp|gif)$)/i, '').toLowerCase();
+    };
     const isWpSized = (u) => /-\d{2,4}x\d{2,4}(?=\.(?:jpe?g|png|webp|gif)(?:\?|$))/i.test(u || '');
 
     const GENERIC_CAP = /^(imagen en alta resolución de la fuente|imagen extraída de la fuente original|imagen principal del artículo|lámina de |imagen de )/i;
     let uniquePhotoIdx = 0;
 
     for (const im of it.images || []) {
+      if (it.origin !== 'vault' && JUNK_IMG_RE.test(im.url || '')) continue;
       const originHost = im.originHost || getHostFromUrl(im.url) || 'archivo';
       const rawCap = (im.caption || '').trim();
       const isGenericOrEmpty = !rawCap || GENERIC_CAP.test(rawCap) || /^sin epígrafe/i.test(rawCap);
@@ -1330,11 +1370,15 @@
     }
     for (const vid of it.videos || []) {
       const src = vid.url || vid.embedUrl || '';
+      const vInfo = getVideoEmbedInfo(vid.url || '', vid.embedUrl || '');
       const ov = getRightsForMedia(src, vid.rights || it.defaultRights || 'own_cc0');
       list.push({
         id: it.vaultRecord?.id || ('vid-' + Math.random().toString(36).slice(2, 8)),
         kind: 'video',
         url: src,
+        embedUrl: vInfo.embedUrl,
+        isEmbed: vInfo.isEmbed,
+        poster: vid.poster || vInfo.poster || '',
         vaultId: vid.vaultId || '',
         name: vid.caption || it.title,
         rights: ov.rights,
@@ -1491,10 +1535,16 @@
           const trCap = (activeView !== 'orig' && item._trCaptions && item._trCaptions[m.url]) ? item._trCaptions[m.url] : '';
           const capText = trCap || rawCap;
           const hostText = m.originHost || getHostFromUrl(m.url) || '';
+          const previewHtml = m.kind === 'video'
+            ? (m.isEmbed
+                ? `<div class="media-tile-preview" data-zoom-idx="${idx}" style="position:relative;display:flex;align-items:center;justify-content:center;background:#141413;cursor:pointer;">
+                    ${m.poster ? `<img src="${esc(m.poster)}" alt="${esc(capText)}" style="width:100%;height:100%;object-fit:cover;opacity:0.78;">` : ''}
+                    <span style="position:absolute;padding:5px 10px;border-radius:999px;background:rgba(20,20,19,0.86);color:#F6F4EF;font-size:0.72rem;font-weight:800;border:1px solid rgba(255,255,255,0.22);pointer-events:none;">▶ Video</span>
+                  </div>`
+                : `<video class="media-tile-preview" src="${esc(m.url)}" muted loop playsinline data-zoom-idx="${idx}"></video>`)
+            : `<img class="media-tile-preview" src="${esc(m.url)}" alt="${esc(capText)}" data-zoom-idx="${idx}">`;
           return `<div class="media-tile ${isPicked ? 'picked' : ''}" title="${esc(capText)}">
-            ${m.kind === 'video'
-              ? `<video class="media-tile-preview" src="${esc(m.url)}" muted loop playsinline data-zoom-idx="${idx}"></video>`
-              : `<img class="media-tile-preview" src="${esc(m.url)}" alt="${esc(capText)}" data-zoom-idx="${idx}">`}
+            ${previewHtml}
             <div class="media-tile-actions">
               <span class="r-badge ${rm.cls}" title="${esc(rm.label)}">${rm.short}${m.noDerivatives ? ' · Sin recorte' : ''}</span>
               <div class="media-tile-cap">${esc(capText)}</div>
@@ -1521,7 +1571,8 @@
           </p>
         </details>` : '';
 
-    const prot = item.protagonist
+    const showProt = item.protagonist && (state.savedIds.includes(item.id) || state.chosenNotes.some(n => n.itemId === item.id));
+    const prot = showProt
       ? `<details>
           <summary>🎙️ Invitación Nota al Margen · ${esc(item.protagonist.name)} (${esc(item.protagonist.handle)})</summary>
           <p class="muted-note" style="margin-top:6px;">${esc(item.protagonist.inviteEs)}</p>
@@ -1570,7 +1621,10 @@
     const videoCount = media.filter(m => m.kind === 'video').length;
     const readMin = item.readMinutes || Math.max(1, Math.round((item.cleanReaderHtml || '').replace(/<[^>]+>/g, ' ').split(/\s+/).filter(Boolean).length / 200));
     const pubDateTxt = item.publishedAt ? new Date(item.publishedAt).toLocaleDateString('es-UY', { day: '2-digit', month: 'short', year: 'numeric' }) : '';
-    const primaryLinks = Array.isArray(item.primaryLinks) ? item.primaryLinks : [];
+    const BAD_OVILLO_HOST_RE = /(?:^|\.)(?:google\.com|depositphotos\.com|shutterstock\.com|gettyimages\.com|istockphoto\.com|alamy\.com|dreamstime\.com|123rf\.com|unsplash\.com|pexels\.com|facebook\.com|fb\.com|twitter\.com|x\.com|instagram\.com|pinterest\.com|reddit\.com|whatsapp\.com|t\.me|bit\.ly|mailchi\.mp|patreon\.com|paypal\.com|ko-fi\.com|buymeacoffee\.com)$/i;
+    const BAD_OVILLO_LABEL_RE = /^(?:prefer us on google|follow us|subscribe|sign up|donate|support us|depositphotos|shutterstock|getty images?|istock|share|tweet|click here|read more|here|link|more)$/i;
+    const primaryLinks = (Array.isArray(item.primaryLinks) ? item.primaryLinks : [])
+      .filter(lk => lk && lk.url && !BAD_OVILLO_HOST_RE.test(lk.host || getHostFromUrl(lk.url)) && !BAD_OVILLO_LABEL_RE.test((lk.label || '').trim()));
     const harvestPart = item.isPartialExcerpt
       ? `<span class="prod-harvest-warn">⚠️ Extracto parcial del sitio</span> · ${item.link ? `<a href="${esc(item.link)}" target="_blank" rel="noopener noreferrer" style="color:var(--sand);font-weight:700;">Abrir nota completa ↗</a>` : ''}`
       : `Lectura ~${readMin} min · ${media.length} foto(s)${openCount ? ` (${openCount} aptas aire)` : ''}${videoCount ? ` · ${videoCount} video(s)` : ''}`;
@@ -1731,7 +1785,11 @@
       if (!curMedia) {
         visBox.innerHTML = '<div class="muted-note">Este elemento no tiene foto ni video adjunto.</div>';
       } else if (curMedia.kind === 'video') {
-        visBox.innerHTML = `<video src="${esc(curMedia.url)}" controls autoplay playsinline style="transform:translate(${zoomPan.x}px,${zoomPan.y}px) scale(${zoomScale});"></video>`;
+        if (curMedia.isEmbed && curMedia.embedUrl) {
+          visBox.innerHTML = `<iframe src="${esc(curMedia.embedUrl)}" style="width:min(92%,1080px);aspect-ratio:16/9;border:0;border-radius:10px;background:#000;" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>`;
+        } else {
+          visBox.innerHTML = `<video src="${esc(curMedia.url)}" controls autoplay playsinline style="transform:translate(${zoomPan.x}px,${zoomPan.y}px) scale(${zoomScale});"></video>`;
+        }
       } else {
         visBox.innerHTML = `<img src="${esc(curMedia.url)}" alt="${esc(curMedia.name)}" draggable="false" style="transform:translate(${zoomPan.x}px,${zoomPan.y}px) scale(${zoomScale});">`;
       }
