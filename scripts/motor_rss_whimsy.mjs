@@ -110,7 +110,10 @@ const CORE_FEEDS = [
   { id: 'conversation-es', name: 'The Conversation (ES)', url: 'https://theconversation.com/es/articles.atom', siteUrl: 'https://theconversation.com/es', defaultCat: 'clima', defaultLens: 'Movimientos sociales', defaultRights: 'read_only', sourceRole: 'evidencia', clock: '🇪🇸 MADRID / LATAM', handle: '@conversation_es' },
   { id: 'elpais-cultura', name: 'El País Cultura', url: 'https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/section/cultura/portada', siteUrl: 'https://elpais.com/cultura/', defaultCat: 'arrobar', defaultLens: 'Percepción del idioma', defaultRights: 'read_only', sourceRole: 'ensayo_colega', clock: '🇪🇸 MADRID', handle: '@el_pais' },
   { id: 'sobreciencia-uy', name: 'SobreCiencia Uruguay', url: 'https://sobreciencia.uy/feed/', siteUrl: 'https://sobreciencia.uy/', defaultCat: 'arrobar', defaultLens: 'Ciencia y buenas noticias científicas', defaultRights: 'read_only', sourceRole: 'investigacion', clock: '🇺🇾 PUNTA DEL ESTE / MONTEVIDEO', handle: '@sobreciencia' },
-  { id: 'nexciencia-uba', name: 'NEXciencia (Exactas UBA)', url: 'https://nexciencia.exactas.uba.ar/feed/', siteUrl: 'https://nexciencia.exactas.uba.ar/', defaultCat: 'arrobar', defaultLens: 'Ciencia y buenas noticias científicas', defaultRights: 'read_only', sourceRole: 'investigacion', clock: '🇦🇷 BUENOS AIRES', handle: '@Exactas_UBA' }
+  { id: 'nexciencia-uba', name: 'NEXciencia (Exactas UBA)', url: 'https://nexciencia.exactas.uba.ar/feed/', siteUrl: 'https://nexciencia.exactas.uba.ar/', defaultCat: 'arrobar', defaultLens: 'Ciencia y buenas noticias científicas', defaultRights: 'read_only', sourceRole: 'investigacion', clock: '🇦🇷 BUENOS AIRES', handle: '@Exactas_UBA' },
+  { id: 'nowness', name: 'NOWNESS', url: 'https://www.nowness.com/rss', siteUrl: 'https://www.nowness.com/', defaultCat: 'transito', defaultLens: 'Arte', defaultRights: 'read_only', sourceRole: 'caso_visual', clock: '🇬🇧 LONDRES (GMT)', handle: '@nowness' },
+  { id: 'louisiana-channel', name: 'Louisiana Channel (Entrevistas)', url: 'https://www.youtube.com/feeds/videos.xml?user=thelouisianachannel', siteUrl: 'https://channel.louisiana.dk/', defaultCat: 'arrobar', defaultLens: 'Arte', defaultRights: 'read_only', sourceRole: 'caso_visual', clock: '🇩🇰 COPENHAGUE (CET)', handle: '@louisianachannel' },
+  { id: 'tate', name: 'Tate (TateShots)', url: 'https://www.youtube.com/feeds/videos.xml?user=tate', siteUrl: 'https://www.tate.org.uk/', defaultCat: 'transito', defaultLens: 'Arte', defaultRights: 'read_only', sourceRole: 'caso_visual', clock: '🇬🇧 LONDRES (GMT)', handle: '@tate' }
 ];
 
 const WEEKLY_SUGGESTED_FEEDS = [
@@ -650,8 +653,17 @@ function parseFeedXml(xmlText, feedMeta) {
 
     const author = stripTags(getTag('dc:creator') || getTag('author') || feedMeta.name).slice(0, 80);
     const contentEncoded = getTag('content:encoded') || getTag('content') || '';
-    const description = getTag('description') || getTag('summary') || '';
-    const bestHtml = contentEncoded.length >= description.length ? contentEncoded : description;
+    const mediaDesc = getTag('media:description') || '';
+    const description = getTag('description') || getTag('summary') || mediaDesc || '';
+    let bestHtml = contentEncoded.length >= description.length ? contentEncoded : description;
+    if (bestHtml && !/<(?:p|div|figure|br|blockquote|h[1-6]|ul|ol)\b/i.test(bestHtml)) {
+      bestHtml = bestHtml
+        .split(/\r?\n\s*\r?\n|\r?\n/)
+        .map(line => line.trim())
+        .filter(Boolean)
+        .map(line => `<p>${line.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</p>`)
+        .join('');
+    }
     const summaryText = cleanSummaryText(stripTags(description || contentEncoded)).slice(0, 320);
 
     const xmlImgs = [];
@@ -668,6 +680,11 @@ function parseFeedXml(xmlText, feedMeta) {
       const c = normalizeVideoCandidate(u, link, cap || `Video de ${feedMeta.name}`);
       if (c && !xmlVideos.some(v => v.embedUrl === c.embedUrl)) xmlVideos.push(c);
     };
+
+    const ytVideoId = stripTags(getTag('yt:videoId')).trim();
+    if (ytVideoId) {
+      addXmlVid(`https://www.youtube.com/watch?v=${ytVideoId}`, title);
+    }
 
     for (const m of block.matchAll(/<media:(?:content|thumbnail)\b[^>]*>/gi)) {
       const tag = m[0];
@@ -795,7 +812,8 @@ const HIGH_SIGNAL_FEED_IDS = new Set([
   'knowable', 'quanta', 'aeon', 'marginalian', 'vam', 'bhl',
   'sapiens', 'minutaw', 'sobreciencia-uy', 'nexciencia-uba',
   'wyss-harvard', 'rtbc', 'gnn-science', 'ieee-spectrum', 'mit-news',
-  'nasa-iotd', 'nasa-earth', 'esa-space', 'new-atlas', 'dezeen-tech', 'ifixit', '99pi', 'atlas-obscura', 'nippon-es', 'spoon-tamago'
+  'nasa-iotd', 'nasa-earth', 'esa-space', 'new-atlas', 'dezeen-tech', 'ifixit', '99pi', 'atlas-obscura', 'nippon-es', 'spoon-tamago',
+  'nowness', 'louisiana-channel', 'tate'
 ]);
 
 const CONSTRUCTIVE_TECH_RE = /\b(breakthrough|restores?|cures?|chemo|dialysis|non-hormonal|organ-on-a-chip|fallopian tube chip|bionic|prosthetic|passive solar|minigrid|energy-saving|clean energy|biodegradable|shapeshifting|turn(?:s|ed|ing)? .{1,28} into|without heaters|new leaf|assistive|water purification|solar|microgrid|rehabilitat|regenerat|contracept|fuel burnup)\b/i;
