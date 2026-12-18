@@ -10,13 +10,13 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="studio/studio.css?v=20261216b">
+  <link rel="stylesheet" href="studio/studio.css?v=20261218a">
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js" defer></script>
   <script src="studio/vault.js?v=20261216a" defer></script>
   <script src="studio/audio-engine.js?v=20261216a" defer></script>
   <script src="studio/editorial.js?v=20261216a" defer></script>
   <script src="studio/cloud-sync.js?v=20261216b" defer></script>
-  <script src="studio/app.js?v=20261217a" defer></script>
+  <script src="studio/app.js?v=20261218a" defer></script>
 </head>
 <body class="notranslate" translate="no">
   <!-- TOPBAR UNIFICADA (48px) -->
@@ -347,8 +347,12 @@
     </section>
   </main>
 
-  <!-- BOTÓN FLOTANTE PARA CITAR TEXTO SELECCIONADO -->
-  <button type="button" id="quoteFloatBtn" class="btn btn-coral quote-float-btn">❝ Guardar cita a Mesa</button>
+  <!-- BARRA FLOTANTE AL SELECCIONAR TEXTO EN PRE-PRO / ZOOM -->
+  <div id="selFloatBar" class="sel-float-bar" style="display:none;">
+    <button type="button" id="btnSelLookup" class="btn btn-sm btn-sand">📖 ¿Qué es esto?</button>
+    <button type="button" id="btnSelHarvest" class="btn btn-sm btn-sage">✂️ Sumar al guion</button>
+    <button type="button" id="btnSelQuoteMesa" class="btn btn-sm btn-coral">❝ Directo a Mesa</button>
+  </div>
 
   <!-- OVERLAY ZOOM / RECORRIDO INMERSIVO -->
   <div id="zoomOverlay" class="zoom-overlay">

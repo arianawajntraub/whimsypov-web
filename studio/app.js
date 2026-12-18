@@ -651,6 +651,8 @@
   let zoomFontPx = 19;
   let zoomPan = { x: 0, y: 0, dragging: false, startX: 0, startY: 0 };
   let pendingQuoteText = '';
+  let activeLookupState = null; // { itemId, term, loading, title, description, extract, url, lang, alts, error }
+  const lastComposedDraftByItem = {};
 
   // Mesa / Cabina state
   let bankTab = 'notes'; // notes | media
@@ -706,6 +708,7 @@
           parsed.preferredReadMode = parsed.preferredReadMode || 'orig';
           parsed.preferredMesaLang = parsed.preferredMesaLang || 'es';
           parsed.itemNotes = (parsed.itemNotes && typeof parsed.itemNotes === 'object') ? parsed.itemNotes : {};
+          parsed.itemResearch = (parsed.itemResearch && typeof parsed.itemResearch === 'object') ? parsed.itemResearch : {};
 
           const GENERIC_MEDIA_RE = /^(imagen en alta resolución de la fuente|imagen extraída de la fuente original|imagen principal del artículo|lámina de |imagen de )/i;
           const cleanMediaItemName = (m, fallbackTitle, idx) => {
@@ -782,6 +785,7 @@
       preferredReadMode: 'orig',
       preferredMesaLang: 'es',
       itemNotes: {},
+      itemResearch: {},
       customRadarItems: [],
       chosenNotes: [], // { id, itemId, title, sourceName, quote, url, lenses, thumbUrl, images, fullHtml, usedInBlockIds, createdAt }
       chosenMedia: [], // { id, url, vaultId, kind, name, rights, noDerivatives, credit, sourceUrl, permissionRef }
@@ -1444,6 +1448,223 @@
     }).join('');
   }
 
+  async function searchWikiTitles(q, lang = 'es') {
+    try {
+      const url = `https://${lang}.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(q)}&srlimit=4&format=json&origin=*`;
+      const res = await fetch(url);
+      if (!res.ok) return [];
+      const data = await res.json();
+      return (data.query?.search || []).map(x => x.title).filter(Boolean);
+    } catch {
+      return [];
+    }
+  }
+
+  async function fetchWikiSummary(title, lang = 'es') {
+    if (!title) return null;
+    try {
+      const slug = encodeURIComponent(String(title).trim().replace(/\s+/g, '_'));
+      const res = await fetch(`https://${lang}.wikipedia.org/api/rest_v1/page/summary/${slug}`);
+      if (!res.ok) return null;
+      const d = await res.json();
+      if (!d || (!d.extract && !d.description)) return null;
+      return {
+        title: d.title || title,
+        description: d.description || '',
+        extract: d.extract || d.description || '',
+        type: d.type || 'standard',
+        url: d.content_urls?.desktop?.page || `https://${lang}.wikipedia.org/wiki/${slug}`,
+        lang
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  function trimExtractSentences(txt = '', maxChars = 420) {
+    const clean = String(txt || '').replace(/\s+/g, ' ').trim();
+    if (clean.length <= maxChars) return clean;
+    const cut = clean.slice(0, maxChars);
+    const lastDot = cut.lastIndexOf('. ');
+    return lastDot > 120 ? cut.slice(0, lastDot + 1) : `${cut.trim()}…`;
+  }
+
+  function renderLookupCardHtml(item) {
+    if (!item || !activeLookupState || activeLookupState.itemId !== item.id) return '';
+    const st = activeLookupState;
+    if (st.loading) {
+      return `<div class="prepro-lookup-card"><span>Buscando «${esc(st.term)}»…</span></div>`;
+    }
+    if (st.error || !st.extract) {
+      return `<div class="prepro-lookup-card">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+          <strong>📖 «${esc(st.term)}»</strong>
+          <button type="button" id="btnCloseLookupCard" class="btn btn-sm btn-ghost">✕</button>
+        </div>
+        <span class="muted-note">No encontramos una entrada directa en Wikipedia. Podés probar con Google o Wikipedia ↗ arriba, o buscar otra palabra más simple.</span>
+      </div>`;
+    }
+    const altsHtml = (st.alts || []).length > 1
+      ? `<div class="prepro-lookup-alts">
+          <span class="label-xs" style="margin:0;">Otros sentidos:</span>
+          ${st.alts.map((a, idx) => `<button type="button" class="chip ${a.title === st.title && a.lang === st.lang ? 'active' : ''}" data-lookup-alt="${idx}">${esc(a.title)}${a.lang === 'en' ? ' (EN)' : ''}</button>`).join('')}
+        </div>` : '';
+    return `<div class="prepro-lookup-card">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+        <div>
+          <strong style="color:#8CD4C4;">📖 ${esc(st.title)}</strong>
+          ${st.description ? `<span class="muted-note"> · ${esc(st.description)}</span>` : ''}
+        </div>
+        <div style="display:flex;gap:5px;align-items:center;">
+          ${st.url ? `<a href="${esc(st.url)}" target="_blank" rel="noopener noreferrer" class="btn btn-sm">Fuente ↗</a>` : ''}
+          <button type="button" id="btnSaveLookupCard" class="btn btn-sm btn-sage">+ Sumar al guion</button>
+          <button type="button" id="btnCloseLookupCard" class="btn btn-sm btn-ghost">✕</button>
+        </div>
+      </div>
+      <div>${esc(trimExtractSentences(st.extract, 460))}</div>
+      ${altsHtml}
+    </div>`;
+  }
+
+  async function lookupTermDefinition(rawTerm, item, forcedPick = null) {
+    if (!item) return;
+    const term = String(rawTerm || '').trim().replace(/^["'«»“”()\[\],.;:¿¡]+|["'«»“”()\[\],.;:?!]+$/g, '').slice(0, 90);
+    if (term.length < 2) {
+      toast('Escribí o pintá una palabra de al menos 2 letras');
+      return;
+    }
+    preproIdeaCollapsed = false;
+    activeLookupState = { itemId: item.id, term, loading: true, alts: activeLookupState?.alts || [] };
+    const slot = document.getElementById('preproLookupSlot');
+    if (slot && selectedItemId === item.id) slot.innerHTML = renderLookupCardHtml(item);
+    else renderReaderPanePreservingScroll();
+
+    let winner = null;
+    let alts = forcedPick && activeLookupState?.alts ? activeLookupState.alts : [];
+
+    if (forcedPick) {
+      winner = await fetchWikiSummary(forcedPick.title, forcedPick.lang);
+    } else {
+      const [esTitles, enTitles] = await Promise.all([
+        searchWikiTitles(term, 'es'),
+        searchWikiTitles(term, 'en')
+      ]);
+      const seenAlt = new Set();
+      const candidateList = [];
+      for (const t of esTitles) {
+        const k = `es::${t.toLowerCase()}`;
+        if (!seenAlt.has(k)) { seenAlt.add(k); candidateList.push({ title: t, lang: 'es' }); }
+      }
+      for (const t of enTitles) {
+        const k = `en::${t.toLowerCase()}`;
+        if (!seenAlt.has(k)) { seenAlt.add(k); candidateList.push({ title: t, lang: 'en' }); }
+      }
+      alts = candidateList.slice(0, 4);
+
+      for (const cand of alts) {
+        const s = await fetchWikiSummary(cand.title, cand.lang);
+        if (!s) continue;
+        if (s.type !== 'disambiguation') {
+          winner = s;
+          break;
+        }
+        if (!winner) winner = s;
+      }
+    }
+
+    if (winner && winner.lang === 'en') {
+      const [trExt, trDesc] = await Promise.all([
+        translateTextToEs(trimExtractSentences(winner.extract, 460), 'en'),
+        winner.description ? translateTextToEs(winner.description, 'en') : Promise.resolve('')
+      ]);
+      if (trExt) winner.extract = trExt;
+      if (trDesc) winner.description = trDesc;
+    }
+
+    activeLookupState = winner
+      ? { itemId: item.id, term, loading: false, ...winner, alts }
+      : { itemId: item.id, term, loading: false, error: true, alts };
+
+    const slotAfter = document.getElementById('preproLookupSlot');
+    if (slotAfter && selectedItemId === item.id) {
+      slotAfter.innerHTML = renderLookupCardHtml(item);
+    } else if (selectedItemId === item.id) {
+      renderReaderPanePreservingScroll();
+    }
+  }
+
+  function renderReaderPanePreservingScroll() {
+    const body = document.getElementById('readerBody');
+    const prevTop = body ? body.scrollTop : 0;
+    renderReaderPane();
+    if (body) body.scrollTop = prevTop;
+  }
+
+  function addResearchCard(item, { kind = 'quote', label = 'Recorte', text = '', url = '' }) {
+    if (!item) return;
+    const cleanText = String(text || '').trim();
+    if (!cleanText) return;
+    state.itemResearch = state.itemResearch || {};
+    const list = Array.isArray(state.itemResearch[item.id]) ? state.itemResearch[item.id] : [];
+    const norm = cleanText.slice(0, 80).toLowerCase();
+    if (list.some(rf => String(rf.text || '').slice(0, 80).toLowerCase() === norm)) {
+      toast('✓ Esa ficha ya está en tu guion de Pre-Pro');
+      return;
+    }
+    list.push({
+      id: `rf-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
+      kind,
+      label: String(label || (kind === 'def' ? 'Dato' : 'Recorte')).slice(0, 48),
+      text: cleanText,
+      url: url || '',
+      checked: true
+    });
+    state.itemResearch[item.id] = list;
+    preproIdeaCollapsed = false;
+    saveState('✓ Ficha sumada al guion de Pre-Pro');
+    renderReaderPanePreservingScroll();
+  }
+
+  function composeDraftFromCards(item) {
+    if (!item) return;
+    const list = ((state.itemResearch || {})[item.id] || []).filter(rf => rf.checked !== false);
+    if (!list.length) {
+      toast('Tildá al menos una ficha arriba para armar el borrador');
+      return;
+    }
+    const quotes = list.filter(rf => rf.kind !== 'def');
+    const defs = list.filter(rf => rf.kind === 'def');
+    const parts = [];
+    for (const q of quotes) {
+      const cleanQ = String(q.text || '').replace(/^[«"“]+|[»"”]+$/g, '').trim();
+      if (cleanQ) parts.push(cleanQ);
+    }
+    for (const d of defs) {
+      parts.push(`Contexto (${d.label}): ${trimExtractSentences(d.text, 280)}`);
+    }
+    const generatedDraft = parts.join('\n\n');
+    state.itemNotes = state.itemNotes || {};
+    const currentText = String(state.itemNotes[item.id] || '').trim();
+    const prevGen = lastComposedDraftByItem[item.id] || '';
+
+    let finalDraft = generatedDraft;
+    if (currentText && currentText !== prevGen) {
+      const sep = '\n\n---\n\n';
+      if (prevGen && currentText.includes(prevGen)) {
+        finalDraft = currentText.replace(prevGen, generatedDraft);
+      } else {
+        finalDraft = `${currentText}${sep}${generatedDraft}`;
+      }
+    }
+
+    lastComposedDraftByItem[item.id] = generatedDraft;
+    state.itemNotes[item.id] = finalDraft;
+    const inp = document.getElementById('preproIdeaInput');
+    if (inp) inp.value = finalDraft;
+    saveState('📝 Borrador armado en tu caja editable');
+    renderReaderPanePreservingScroll();
+  }
+
   function renderReaderPane() {
     const body = document.getElementById('readerBody');
     const extBtn = document.getElementById('btnExternalOpen');
@@ -1597,12 +1818,30 @@
       : '';
     const proseHtml = buildArticleProseHtml(item, activeView);
     const savedUserIdea = (state.itemNotes || {})[item.id] || '';
+    const itemCards = (state.itemResearch && Array.isArray(state.itemResearch[item.id])) ? state.itemResearch[item.id] : [];
     const searchKw = (item.title || '').replace(/[^a-zA-Z0-9áéíóúÁÉÍÓÚñÑ\s]/g, ' ').split(/\s+/).filter(w => w.length > 3).slice(0, 4).join(' ');
+    const cardsListHtml = itemCards.length ? `
+      <div class="rf-list">
+        ${itemCards.map(rf => {
+          const isChecked = rf.checked !== false;
+          const isDef = rf.kind === 'def';
+          return `<div class="rf-row ${isChecked ? '' : 'unchecked'}">
+            <input type="checkbox" data-rf-toggle="${esc(rf.id)}" ${isChecked ? 'checked' : ''} style="margin-top:2px;cursor:pointer;">
+            <span class="rf-badge ${isDef ? 'is-def' : ''}">${isDef ? '📖 ' + esc(rf.label) : '✂️ Recorte'}</span>
+            <span style="flex:1;min-width:0;">${esc(trimExtractSentences(rf.text, 220))}</span>
+            <button type="button" class="btn btn-sm btn-ghost" data-rf-del="${esc(rf.id)}" title="Quitar ficha" style="padding:1px 5px;">✕</button>
+          </div>`;
+        }).join('')}
+      </div>
+      <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+        <button type="button" id="btnComposePreproDraft" class="btn btn-sm btn-sage">📝 Armar guion con tildadas</button>
+        <button type="button" id="btnSendDraftToMesa" class="btn btn-sm btn-coral">➡️ Pasar este guion a Mesa</button>
+      </div>` : '';
     const preproBoxHtml = `
       <div class="prepro-idea-box">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
           <button type="button" class="btn btn-sm btn-ghost" data-toggle-prepro="idea" style="padding:2px 4px;font-size:0.7rem;font-weight:800;color:var(--sand);">
-            📝 Mi idea / dictado ${savedUserIdea ? '(cargada) ' : ''}${preproIdeaCollapsed ? '▸ Abrir' : '▾ Plegar'}
+            📝 Guion y ampliaciones de Pre-Pro${itemCards.length ? ` · ${itemCards.length} ficha(s)` : ''}${savedUserIdea && !itemCards.length ? ' (cargada)' : ''} ${preproIdeaCollapsed ? '▸ Abrir' : '▾ Plegar'}
           </button>
           <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
             <button type="button" id="btnDictatePrepro" class="btn btn-sm">🎙️ Dictar</button>
@@ -1611,7 +1850,17 @@
             <a href="https://www.google.com/search?q=${encodeURIComponent(searchKw)}" target="_blank" rel="noopener noreferrer" class="btn btn-sm">Google ↗</a>
           </div>
         </div>
-        ${preproIdeaCollapsed ? '' : `<textarea id="preproIdeaInput" class="field" rows="2" placeholder="Escribí o dictá qué te disparó esta nota, con qué la cruzás o qué querés decir al aire...">${esc(savedUserIdea)}</textarea>`}
+        ${preproIdeaCollapsed ? '' : `
+          <div class="prepro-lookup-row">
+            <input type="text" id="preproTermInput" class="field" style="flex:1;min-width:170px;padding:5px 8px;font-size:0.74rem;" value="${esc(activeLookupState?.itemId === item.id ? activeLookupState.term : '')}" placeholder="¿Qué es...? Escribí o pintá una palabra de la nota (ej. Ute, musaraña)">
+            <button type="button" id="btnPreproTermLookup" class="btn btn-sm btn-sand">📖 ¿Qué es esto?</button>
+          </div>
+          <div id="preproLookupSlot">${renderLookupCardHtml(item)}</div>
+          ${cardsListHtml}
+          <textarea id="preproIdeaInput" class="field" rows="4" placeholder="Tu texto editable para leer al aire (o dictá / armalo con las fichas tildadas de arriba)...">${esc(savedUserIdea)}</textarea>
+          ${!itemCards.length && savedUserIdea.trim() ? `<div style="display:flex;justify-content:flex-end;"><button type="button" id="btnSendDraftToMesa" class="btn btn-sm btn-coral">➡️ Pasar este guion a Mesa</button></div>` : ''}
+          <div class="muted-note" style="font-size:0.66rem;">✨ Próximo paso opcional: botones de tono (Ironía · Profundidad · Explicación clara · Hilo) cuando conectemos tu clave de Google AI Studio.</div>
+        `}
       </div>
     `;
 
@@ -1883,7 +2132,7 @@
       }
     }
 
-    if (userIdea) {
+    if (userIdea && cleanPromoText(quoteOverride || '').trim() !== userIdea) {
       quoteFinal = `💡 Mi idea: ${userIdea}\n\n${quoteFinal}`;
       if (quoteEs) quoteEs = `💡 Mi idea: ${userIdea}\n\n${quoteEs}`;
     }
@@ -4159,13 +4408,36 @@
       }
     });
 
+    document.getElementById('readerBody').addEventListener('change', (e) => {
+      const rfToggle = e.target.closest('[data-rf-toggle]');
+      if (rfToggle) {
+        const it = filteredItems.find(x => x.id === selectedItemId);
+        if (!it || !state.itemResearch || !Array.isArray(state.itemResearch[it.id])) return;
+        const rf = state.itemResearch[it.id].find(x => x.id === rfToggle.dataset.rfToggle);
+        if (rf) {
+          rf.checked = !!rfToggle.checked;
+          const row = rfToggle.closest('.rf-row');
+          if (row) row.classList.toggle('unchecked', !rf.checked);
+          saveState('✓ Ficha actualizada');
+        }
+      }
+    });
+
+    document.getElementById('readerBody').addEventListener('keydown', (e) => {
+      if (e.target.id === 'preproTermInput' && e.key === 'Enter') {
+        e.preventDefault();
+        const it = filteredItems.find(x => x.id === selectedItemId);
+        if (it) lookupTermDefinition(e.target.value, it);
+      }
+    });
+
     document.getElementById('readerBody').addEventListener('click', (e) => {
       const togglePreBtn = e.target.closest('[data-toggle-prepro]');
       if (togglePreBtn) {
         const which = togglePreBtn.dataset.togglePrepro;
         if (which === 'strip') preproStripCollapsed = !preproStripCollapsed;
         if (which === 'idea') preproIdeaCollapsed = !preproIdeaCollapsed;
-        renderReaderPane();
+        renderReaderPanePreservingScroll();
         return;
       }
       const stripBtn = e.target.closest('[data-strip-scroll]');
@@ -4176,11 +4448,60 @@
       }
       if (e.target.id === 'btnReaderPaperToggle') {
         paperDarkTheme = !paperDarkTheme;
-        renderReaderPane();
+        renderReaderPanePreservingScroll();
         return;
       }
       const it = filteredItems.find(x => x.id === selectedItemId);
       if (!it) return;
+      if (e.target.id === 'btnPreproTermLookup') {
+        const tInp = document.getElementById('preproTermInput');
+        lookupTermDefinition(tInp ? tInp.value : '', it);
+        return;
+      }
+      const altBtn = e.target.closest('[data-lookup-alt]');
+      if (altBtn && activeLookupState?.alts) {
+        const pick = activeLookupState.alts[Number(altBtn.dataset.lookupAlt)];
+        if (pick) lookupTermDefinition(activeLookupState.term, it, pick);
+        return;
+      }
+      if (e.target.id === 'btnSaveLookupCard' && activeLookupState && activeLookupState.extract) {
+        addResearchCard(it, {
+          kind: 'def',
+          label: activeLookupState.title || activeLookupState.term,
+          text: trimExtractSentences(activeLookupState.extract, 320),
+          url: activeLookupState.url || ''
+        });
+        return;
+      }
+      if (e.target.id === 'btnCloseLookupCard') {
+        activeLookupState = null;
+        const slot = document.getElementById('preproLookupSlot');
+        if (slot) slot.innerHTML = '';
+        return;
+      }
+      const rfDelBtn = e.target.closest('[data-rf-del]');
+      if (rfDelBtn) {
+        state.itemResearch = state.itemResearch || {};
+        state.itemResearch[it.id] = (state.itemResearch[it.id] || []).filter(x => x.id !== rfDelBtn.dataset.rfDel);
+        saveState('✕ Ficha quitada');
+        renderReaderPanePreservingScroll();
+        return;
+      }
+      if (e.target.id === 'btnComposePreproDraft') {
+        composeDraftFromCards(it);
+        return;
+      }
+      if (e.target.id === 'btnSendDraftToMesa') {
+        const draft = String((state.itemNotes || {})[it.id] || document.getElementById('preproIdeaInput')?.value || '').trim();
+        if (!draft) {
+          toast('Escribí o armá primero el texto en la caja');
+          return;
+        }
+        state.itemNotes = state.itemNotes || {};
+        state.itemNotes[it.id] = draft;
+        addNoteWithLangToMesa(it, draft, 'orig');
+        return;
+      }
       if (e.target.id === 'btnDictatePrepro') {
         toggleSpeechDictation((chunk) => {
           const inp = document.getElementById('preproIdeaInput');
@@ -4238,32 +4559,83 @@
       }
     });
 
-    // Subrayar cita -> botón flotante
-    const qFloat = document.getElementById('quoteFloatBtn');
-    const handleTextSelect = (e) => {
-      const inside = e.target.closest('#articleProseRoot') || e.target.closest('#zoomReadBox');
-      if (!inside) return;
-      setTimeout(() => {
-        const sel = window.getSelection();
-        const txt = sel ? sel.toString().trim() : '';
-        if (txt.length >= 12) {
-          pendingQuoteText = txt;
-          const rect = sel.getRangeAt(0).getBoundingClientRect();
-          qFloat.style.left = `${Math.min(window.innerWidth - 190, Math.max(12, rect.left))}px`;
-          qFloat.style.top = `${Math.min(window.innerHeight - 48, rect.bottom + 8)}px`;
-          qFloat.style.display = 'inline-flex';
-        } else {
-          qFloat.style.display = 'none';
-        }
-      }, 20);
+    // Subrayar texto -> barra flotante (¿Qué es esto? / Sumar al guion / Directo a Mesa)
+    const selBar = document.getElementById('selFloatBar');
+    const btnSelLookup = document.getElementById('btnSelLookup');
+    const btnSelHarvest = document.getElementById('btnSelHarvest');
+    const btnSelQuoteMesa = document.getElementById('btnSelQuoteMesa');
+    let selTimer = null;
+
+    const refreshSelFloatBar = () => {
+      if (!selBar) return;
+      const sel = window.getSelection();
+      const txt = sel ? sel.toString().trim() : '';
+      const anchorNode = sel && sel.rangeCount ? sel.getRangeAt(0).commonAncestorContainer : null;
+      const anchorEl = anchorNode ? (anchorNode.nodeType === 1 ? anchorNode : anchorNode.parentElement) : null;
+      const inside = anchorEl ? (anchorEl.closest('#articleProseRoot') || anchorEl.closest('#zoomReadBox')) : null;
+      if (!inside || txt.length < 2) {
+        selBar.style.display = 'none';
+        return;
+      }
+      pendingQuoteText = txt;
+      if (btnSelLookup) {
+        const showLookup = txt.length >= 2 && txt.length <= 90;
+        btnSelLookup.style.display = showLookup ? 'inline-flex' : 'none';
+        btnSelLookup.textContent = showLookup ? `📖 ¿Qué es «${txt.slice(0, 18)}${txt.length > 18 ? '…' : ''}»?` : '📖 ¿Qué es esto?';
+      }
+      if (btnSelHarvest) btnSelHarvest.style.display = txt.length >= 6 ? 'inline-flex' : 'none';
+      if (btnSelQuoteMesa) btnSelQuoteMesa.style.display = txt.length >= 12 ? 'inline-flex' : 'none';
+
+      const rect = sel.getRangeAt(0).getBoundingClientRect();
+      selBar.style.left = `${Math.min(Math.max(10, window.innerWidth - 360), Math.max(10, rect.left))}px`;
+      selBar.style.top = `${Math.min(window.innerHeight - 54, Math.max(12, rect.bottom + 8))}px`;
+      selBar.style.display = 'inline-flex';
     };
-    document.addEventListener('mouseup', handleTextSelect);
-    qFloat.addEventListener('click', () => {
+
+    const scheduleSelRefresh = (delay = 25) => {
+      clearTimeout(selTimer);
+      selTimer = setTimeout(refreshSelFloatBar, delay);
+    };
+
+    document.addEventListener('mouseup', (e) => {
+      if (e.target.closest('#selFloatBar')) return;
+      scheduleSelRefresh(20);
+    });
+    document.addEventListener('touchend', (e) => {
+      if (e.target.closest('#selFloatBar')) return;
+      scheduleSelRefresh(140);
+    });
+    document.addEventListener('selectionchange', () => scheduleSelRefresh(120));
+
+    btnSelLookup?.addEventListener('click', () => {
+      const it = filteredItems.find(x => x.id === selectedItemId);
+      const q = pendingQuoteText;
+      if (selBar) selBar.style.display = 'none';
+      window.getSelection()?.removeAllRanges();
+      if (!it || !q) return;
+      if (zoomOpen) closeZoomOverlay();
+      lookupTermDefinition(q, it);
+      requestAnimationFrame(() => {
+        document.querySelector('.prepro-idea-box')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      });
+    });
+
+    btnSelHarvest?.addEventListener('click', () => {
+      const it = filteredItems.find(x => x.id === selectedItemId);
+      const q = pendingQuoteText;
+      if (selBar) selBar.style.display = 'none';
+      window.getSelection()?.removeAllRanges();
+      pendingQuoteText = '';
+      if (!it || !q) return;
+      addResearchCard(it, { kind: 'quote', label: 'Recorte', text: q });
+    });
+
+    btnSelQuoteMesa?.addEventListener('click', () => {
       const it = filteredItems.find(x => x.id === selectedItemId);
       if (it && pendingQuoteText) {
         addNoteToMesa(it, `«${pendingQuoteText}»`);
         pendingQuoteText = '';
-        qFloat.style.display = 'none';
+        if (selBar) selBar.style.display = 'none';
         window.getSelection()?.removeAllRanges();
       }
     });

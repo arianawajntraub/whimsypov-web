@@ -1903,6 +1903,89 @@ button, input, select, textarea {
   margin-bottom: 8px;
 }
 
+.sel-float-bar {
+  position: fixed;
+  z-index: 120;
+  display: none;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 6px;
+  border-radius: 9px;
+  background: #1A1A1A;
+  border: 1px solid rgba(234, 215, 183, 0.4);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.65);
+  flex-wrap: wrap;
+  max-width: min(92vw, 440px);
+}
+
+.prepro-lookup-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.prepro-lookup-card {
+  background: rgba(111, 163, 151, 0.12);
+  border: 1px solid rgba(111, 163, 151, 0.42);
+  border-radius: 8px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.78rem;
+  line-height: 1.48;
+  color: var(--cream);
+}
+
+.prepro-lookup-alts {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.rf-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  max-height: 170px;
+  overflow-y: auto;
+}
+
+.rf-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--border);
+  font-size: 0.74rem;
+  line-height: 1.38;
+  color: var(--cream);
+}
+
+.rf-row.unchecked {
+  opacity: 0.52;
+}
+
+.rf-badge {
+  font-size: 0.62rem;
+  font-weight: 800;
+  padding: 2px 6px;
+  border-radius: 4px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  background: rgba(234, 215, 183, 0.16);
+  color: var(--sand);
+}
+
+.rf-badge.is-def {
+  background: rgba(111, 163, 151, 0.22);
+  color: #8CD4C4;
+}
+
 @keyframes pulseMic {
   0%, 100% { opacity: 1; }
   50% { opacity: 0.72; }
