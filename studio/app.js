@@ -3355,9 +3355,21 @@
     const airMedias = (b.medios || []).filter(m => RIGHTS_META[m.rights]?.canAir);
     const centerMed = [...airMedias].reverse().find(m => m.target === 'center' || m.target === 'cine-16x9') || null;
     const rightMed = [...airMedias].reverse().find(m => !m.target || m.target === 'right') || null;
-    currentCenterMedia = centerMed;
-    if (rightMed) currentRightMedia = rightMed;
-    activeCamMode = centerMed?.target === 'cine-16x9' ? 'cine-16x9' : 'loop';
+
+    if (b.tipo === 'ventana_interludio') {
+      currentCenterMedia = centerMed;
+      activeCamMode = 'loop';
+    } else if (centerMed?.target === 'cine-16x9') {
+      currentCenterMedia = centerMed;
+      activeCamMode = 'cine-16x9';
+    } else {
+      currentCenterMedia = null;
+      if (activeCamMode === 'obs-alpha' || activeCamMode === 'split') {
+        activeCamMode = 'obs-alpha';
+      }
+    }
+    const nextRight = rightMed || airMedias[0] || null;
+    if (nextRight) currentRightMedia = nextRight;
 
     const activeMed = centerMed || rightMed || airMedias[0];
     const placaMode = b.placa?.mode || '';
@@ -3654,12 +3666,6 @@
     }
     if (blk.barridaSlot && AudioEngine.getTelemetrySnapshot().cartSummary?.[blk.barridaSlot]) {
       triggerDinesatCart(blk.barridaSlot);
-    }
-    if (blk.medios?.[0] && RIGHTS_META[blk.medios[0].rights]?.canAir) {
-      const m = blk.medios[0];
-      if (m.target === 'center') { currentCenterMedia = m; activeCamMode = 'split'; }
-      else if (m.target === 'cine-16x9') { currentCenterMedia = m; activeCamMode = 'cine-16x9'; }
-      else { currentRightMedia = m; }
     }
     renderCabina();
     pushToObsFromBlock(blk);
@@ -5711,10 +5717,10 @@
       const blk = prog.bloques[cabinBlockIdx];
       if (e.target.id === 'btnClearCenterMedia') {
         currentCenterMedia = null;
-        if (activeCamMode === 'cine-16x9' || activeCamMode === 'split') activeCamMode = 'loop';
+        if (activeCamMode === 'cine-16x9' || activeCamMode === 'split') activeCamMode = 'obs-alpha';
         renderCabina();
         pushToObs();
-        toast('✓ Centro liberado (volvió al loop)');
+        toast('✓ Volviste a tu cámara (1 · Yo)');
         return;
       }
       const jumpBtn = e.target.closest('[data-cab-tab-jump]');
