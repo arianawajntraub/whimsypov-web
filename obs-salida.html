@@ -36,7 +36,7 @@
       align-items: center;
       justify-content: center;
     }
-    body.is-alpha-obs { background: transparent !important; }
+    html.is-alpha-obs, body.is-alpha-obs { background: transparent !important; }
     .tabular { font-variant-numeric: tabular-nums; }
     .monitor-pill {
       display: none;
@@ -67,7 +67,7 @@
       overflow: hidden;
       transform-origin: center center;
     }
-    .obs-stage.is-alpha { background: transparent; }
+    .obs-stage.is-alpha { background: transparent !important; }
 
     .bg-video-16x9 {
       position: absolute;
@@ -178,7 +178,7 @@
       overflow: hidden;
       background: #141413;
     }
-    .obs-stage.is-alpha .safe-zone-9x16 { background: transparent; }
+    .obs-stage.is-alpha .safe-zone-9x16 { background: transparent !important; }
 
     .alpha-preview-hint {
       display: none;
@@ -492,15 +492,18 @@
 
     /* MODO CINE 16:9 / 9:16 */
     .cinema-layer-16x9 {
-      display: none;
+      display: flex;
       position: absolute;
       inset: 0;
       z-index: 20;
       background: var(--bg);
       align-items: center;
       justify-content: center;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.65s ease;
     }
-    .obs-stage.cinema-16x9 .cinema-layer-16x9 { display: flex; }
+    .obs-stage.cinema-16x9 .cinema-layer-16x9 { opacity: 1; }
     .cinema-layer-16x9 img,
     .cinema-layer-16x9 video {
       width: 100%;
@@ -643,7 +646,7 @@
     <!-- CINE 16:9 -->
     <div class="cinema-layer-16x9" id="cinemaLayer16x9">
       <img id="cinemaImg" src="" alt="" style="display:none;">
-      <video id="cinemaVid" autoplay muted playsinline style="display:none;"></video>
+      <video id="cinemaVid" src="loops/apertura_whimsy_contraste_16x9.mp4" preload="auto" muted playsinline style="display:none;"></video>
     </div>
 
     <!-- BUMPER / PLACA LIMPIA -->
@@ -802,6 +805,8 @@
       let lastCenterUrl = '';
       let lastRightUrl = '';
       let lastCinemaToken = null;
+      let cinemaPauseTimer = null;
+      let notifyStudioPeers = () => {};
       function runLayerTransition(el, mode, noDerivatives, allowWipe) {
         if (!el || mode === 'cut') return;
         const chosen = (mode === 'zoom' && noDerivatives) ? 'fade' : mode;
@@ -876,7 +881,9 @@
         stage.classList.toggle('is-standby', isStandby);
         stage.classList.toggle('is-alpha', isAlpha);
         stage.classList.toggle('is-iphone-preview', isIphoneMode);
-        document.body.classList.toggle('is-alpha-obs', isAlpha && !document.body.classList.contains('is-preview'));
+        const isObsAlphaBody = isAlpha && !document.body.classList.contains('is-preview');
+        document.documentElement.classList.toggle('is-alpha-obs', isObsAlphaBody);
+        document.body.classList.toggle('is-alpha-obs', isObsAlphaBody);
         stage.classList.toggle('cinema-16x9', !isStandby && camMode === 'cine-16x9');
         sz.classList.toggle('mode-split', !isStandby && camMode === 'split');
 
@@ -946,18 +953,23 @@
           await renderMediaSlot(s.centerMedia, document.getElementById('szImage'), document.getElementById('centerBgVideo'), cLayer, loopSrc);
         }
 
-        // Ala derecha
+        // Ala derecha (respaldo fijo de Punta del Este si no hay media reproducible)
         const rFrame = document.getElementById('rightEvidenceFrame');
-        const nextRUrl = s.rightMedia?.url || '';
+        const validRight = (s.rightMedia && s.rightMedia.url && !s.rightMedia.isEmbed && !/youtube\.com|youtu\.be|vimeo\.com/i.test(s.rightMedia.url))
+          ? s.rightMedia
+          : null;
+        const nextRUrl = validRight?.url || '';
         if (nextRUrl && nextRUrl !== lastRightUrl) {
-          runLayerTransition(rFrame, trMode === 'wipe' ? 'fade' : trMode, !!s.rightMedia?.noDerivatives, false);
+          runLayerTransition(rFrame, trMode === 'wipe' ? 'fade' : trMode, !!validRight?.noDerivatives, false);
         }
         lastRightUrl = nextRUrl;
-        await renderMediaSlot(s.rightMedia, document.getElementById('wingRightImg'), document.getElementById('wingRightVid'), rFrame, null);
+        await renderMediaSlot(validRight, document.getElementById('wingRightImg'), document.getElementById('wingRightVid'), rFrame, 'loops/sol_pde_muralla_horizonte_9x16.mp4');
         if (isWorldMode && s.worldLive?.credit) {
           setText('szRefLabel', s.worldLive.credit);
-        } else if (s.rightMedia) {
-          setText('szRefLabel', s.rightMedia.credit || s.rightMedia.name || '');
+        } else if (validRight) {
+          setText('szRefLabel', validRight.credit || validRight.name || '');
+        } else {
+          setText('szRefLabel', 'Grabación propia Punta del Este');
         }
 
         // Nota al Margen
@@ -975,10 +987,15 @@
         const cImg = document.getElementById('cinemaImg');
         const cVid = document.getElementById('cinemaVid');
         if (camMode === 'cine-16x9' && s.centerMedia) {
+          clearTimeout(cinemaPauseTimer);
+          cinemaPauseTimer = null;
           await renderMediaSlot(s.centerMedia, cImg, cVid, document.getElementById('cinemaLayer16x9'), null);
           if (s.centerMedia.kind === 'video') {
             cVid.loop = s.centerMedia.loop !== false;
             cVid.muted = true;
+            cVid.onended = () => {
+              notifyStudioPeers({ type: 'OBS_CINEMA_ENDED' });
+            };
             if (s.centerMedia.restartToken && s.centerMedia.restartToken !== lastCinemaToken) {
               lastCinemaToken = s.centerMedia.restartToken;
               try { cVid.currentTime = 0; } catch {}
@@ -987,8 +1004,11 @@
           }
         } else {
           lastCinemaToken = null;
-          cVid.pause();
-          cVid.removeAttribute('src');
+          cVid.onended = null;
+          clearTimeout(cinemaPauseTimer);
+          cinemaPauseTimer = setTimeout(() => {
+            try { cVid.pause(); } catch {}
+          }, 680);
           cImg.style.display = 'none';
         }
 
@@ -1057,6 +1077,7 @@
             }
           });
         }
+        notifyStudioPeers = (msg) => broadcastToPeers(msg, null);
 
         function clearIphoneStream(callRef) {
           if (callRef && activeIphoneCall && callRef !== activeIphoneCall) return;
