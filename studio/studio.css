@@ -1281,7 +1281,7 @@ button, input, select, textarea {
    MODO 3: CABINA DE AIRE / AUTOCONTROL (DINESAT + WINAMP)
    ========================================================= */
 .mode3-grid {
-  grid-template-columns: 37% 39% 24%;
+  grid-template-columns: 33% 44% 23%;
   overflow: hidden;
 }
 
@@ -1290,14 +1290,15 @@ button, input, select, textarea {
   min-height: 0;
   display: flex;
   flex-direction: column;
-  padding: 10px;
-  gap: 8px;
+  padding: 7px 8px;
+  gap: 6px;
   overflow: hidden;
 }
 
 .cabin-col.left {
   border-right: 1px solid var(--border);
   background: var(--bg-deep);
+  overflow-y: auto;
 }
 
 .cabin-col.center {
@@ -1313,15 +1314,19 @@ button, input, select, textarea {
   border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--surface);
-  padding: 9px 10px;
+  padding: 7px 8px;
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 5px;
+  flex-shrink: 0;
 }
 
 .cabin-monitor-wrap {
   position: relative;
   width: 100%;
+  max-width: 292px;
+  max-height: 164px;
+  margin: 0 auto;
   aspect-ratio: 16 / 9;
   border-radius: 7px;
   overflow: hidden;

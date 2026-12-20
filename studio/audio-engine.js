@@ -13,6 +13,7 @@
   let deckGainB = null;
   let activeDeck = 'A';
   let crossfadeLock = false;
+  let fadeStopTimer = null;
 
   let catalog = [];
   let customTracks = [];
@@ -242,6 +243,13 @@
       return;
     }
     ensureAudioContext();
+    if (fadeStopTimer) {
+      clearTimeout(fadeStopTimer);
+      fadeStopTimer = null;
+    }
+    if (ctx && ctx.state === 'suspended') {
+      await ctx.resume().catch(() => {});
+    }
     const incomingKey = activeDeck === 'A' ? 'B' : 'A';
     const outDeck = activeDeck === 'A' ? deckA : deckB;
     const inDeck = incomingKey === 'A' ? deckA : deckB;
@@ -260,6 +268,7 @@
     if (wasPlaying) {
       inGain.gain.setValueAtTime(0.0001, ctx.currentTime);
       await inDeck.play().catch(() => {});
+      rampGain(musicBusGain.gain, isDucked ? Math.min(CORTINA_LEVEL, baseVolume) : baseVolume, 0.25);
       rampGain(outGain.gain, 0.0001, fadeSec);
       rampGain(inGain.gain, 1.0, fadeSec);
       setTimeout(() => {
@@ -275,6 +284,7 @@
       outGain.gain.setValueAtTime(0, ctx.currentTime);
       inGain.gain.setValueAtTime(1, ctx.currentTime);
       await inDeck.play().catch(() => {});
+      rampGain(musicBusGain.gain, isDucked ? Math.min(CORTINA_LEVEL, baseVolume) : baseVolume, 0.25);
     }
     emitTelemetry();
   }
@@ -290,8 +300,15 @@
     return true;
   }
 
-  function togglePlayPause() {
+  async function togglePlayPause() {
     ensureAudioContext();
+    if (fadeStopTimer) {
+      clearTimeout(fadeStopTimer);
+      fadeStopTimer = null;
+    }
+    if (ctx && ctx.state === 'suspended') {
+      await ctx.resume().catch(() => {});
+    }
     const d = activeDeck === 'A' ? deckA : deckB;
     if (!currentTrack) {
       const list = getEpisodeTracks();
@@ -301,7 +318,7 @@
     }
     if (d.paused) {
       rampGain(musicBusGain.gain, isDucked ? Math.min(CORTINA_LEVEL, baseVolume) : baseVolume, 0.25);
-      d.play().catch(() => {});
+      await d.play().catch(() => {});
     } else {
       d.pause();
     }
@@ -341,16 +358,19 @@
 
   function fadeStop(sec = 3.0) {
     ensureAudioContext();
-    isLooping = false;
-    isDucked = false;
+    if (fadeStopTimer) {
+      clearTimeout(fadeStopTimer);
+      fadeStopTimer = null;
+    }
     rampGain(musicBusGain.gain, 0.0001, sec);
     const targetDeckA = deckA;
     const targetDeckB = deckB;
-    setTimeout(() => {
+    fadeStopTimer = setTimeout(() => {
+      fadeStopTimer = null;
       if (targetDeckA) { targetDeckA.pause(); targetDeckA.currentTime = 0; }
       if (targetDeckB) { targetDeckB.pause(); targetDeckB.currentTime = 0; }
       if (ctx && musicBusGain) {
-        musicBusGain.gain.setValueAtTime(baseVolume, ctx.currentTime);
+        musicBusGain.gain.setValueAtTime(isDucked ? Math.min(CORTINA_LEVEL, baseVolume) : baseVolume, ctx.currentTime);
       }
       emitTelemetry();
     }, sec * 1000 + 80);

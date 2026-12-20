@@ -10,13 +10,13 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="studio/studio.css?v=20261220d">
+  <link rel="stylesheet" href="studio/studio.css?v=20261220e">
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js" defer></script>
   <script src="studio/vault.js?v=20261216a" defer></script>
-  <script src="studio/audio-engine.js?v=20261216a" defer></script>
+  <script src="studio/audio-engine.js?v=20261220e" defer></script>
   <script src="studio/editorial.js?v=20261216a" defer></script>
   <script src="studio/cloud-sync.js?v=20261220c" defer></script>
-  <script src="studio/app.js?v=20261220c" defer></script>
+  <script src="studio/app.js?v=20261220e" defer></script>
 </head>
 <body class="notranslate" translate="no">
   <!-- TOPBAR UNIFICADA (48px) -->
@@ -332,7 +332,7 @@
         </div>
 
         <!-- Cartwall Dinesat + Nota al Margen -->
-        <div class="cabin-panel" style="flex:1;min-height:0;overflow-y:auto;">
+        <div class="cabin-panel">
           <div style="display:flex;align-items:center;justify-content:space-between;">
             <span style="font-size:0.66rem;font-weight:800;letter-spacing:0.06em;color:var(--sand);">CARTWALL DINESAT (F1–F6) + MACROS</span>
             <button type="button" id="btnCancelMacros" class="btn btn-sm">Esc Stop</button>
@@ -356,7 +356,7 @@
           </div>
           <div style="display:flex;align-items:center;gap:6px;">
             <span class="tabular" id="airClockPde" style="font-size:0.86rem;font-weight:800;color:var(--cream);">--:--</span>
-            <button type="button" id="btnToggleRecTimer" class="btn btn-sm tabular">● AIRE 00:00</button>
+            <button type="button" id="btnToggleRecTimer" class="btn btn-sm tabular" title="Solo cronómetro de cuánto llevás hablando (quien graba es OBS) · Doble clic reinicia a 00:00">⏱ 00:00</button>
             <button type="button" id="btnPromptFontMinus" class="btn btn-sm">A-</button>
             <button type="button" id="btnPromptFontPlus" class="btn btn-sm">A+</button>
           </div>

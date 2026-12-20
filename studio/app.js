@@ -3279,6 +3279,12 @@
     if (tEl) tEl.textContent = snap.trackTitle;
     if (cEl) cEl.textContent = snap.trackCredit;
 
+    const playBtn = document.getElementById('btnDeckPlay');
+    if (playBtn) {
+      playBtn.classList.toggle('btn-sage', !!snap.isPlaying);
+      playBtn.classList.toggle('btn-coral', !snap.isPlaying);
+      playBtn.textContent = snap.isPlaying ? '⏸ Sonando' : '▶ Play';
+    }
     const duckBtn = document.getElementById('btnDeckDuck');
     if (duckBtn) {
       duckBtn.classList.toggle('btn-coral', snap.isDucked);
@@ -3610,7 +3616,33 @@
   // ==========================================================
   // ACCIONES DE AIRE Y ATAJOS DE TECLADO
   // ==========================================================
+  function syncRecTimerUI() {
+    const btn = document.getElementById('btnToggleRecTimer');
+    if (!btn) return;
+    btn.textContent = `⏱ ${Editorial.formatMMSS(recSeconds)}`;
+    btn.classList.toggle('btn-coral', recTimerRunning);
+    document.getElementById('airDot')?.classList.toggle('is-air', recTimerRunning);
+  }
+
+  function startRecTimer() {
+    if (recTimerRunning) return;
+    recTimerRunning = true;
+    clearInterval(recInterval);
+    recInterval = setInterval(() => {
+      recSeconds++;
+      syncRecTimerUI();
+    }, 1000);
+    syncRecTimerUI();
+  }
+
+  function stopRecTimer() {
+    recTimerRunning = false;
+    clearInterval(recInterval);
+    syncRecTimerUI();
+  }
+
   function stepCabinBlock(delta) {
+    if (openingPlayback) stopOpeningAir(false);
     const prog = getActiveProgram();
     const nextIdx = Math.max(0, Math.min(prog.bloques.length - 1, cabinBlockIdx + delta));
     cabinBlockIdx = nextIdx;
@@ -3681,11 +3713,9 @@
       restartToken: Date.now()
     };
 
-    const audioEl = document.createElement('video');
-    audioEl.src = 'loops/apertura_whimsy_contraste_16x9.mp4';
+    const audioEl = new Audio('loops/apertura_whimsy_contraste_16x9.mp4');
     audioEl.muted = false;
     audioEl.volume = 1.0;
-    audioEl.playsInline = true;
     audioEl.preload = 'auto';
 
     let remaining = 12;
@@ -3704,8 +3734,24 @@
 
     const finish = () => {
       if (!openingPlayback) return;
-      stopOpeningAir(true);
-      toast('✓ Apertura terminada · ya estás al aire');
+      stopOpeningAir(false);
+      activeCamMode = 'obs-alpha';
+      currentCenterMedia = null;
+      const prog = getActiveProgram();
+      const epTracks = AudioEngine.getEpisodeTracks();
+      const firstTrackId = epTracks[0]?.id || prog.bloques[1]?.pistaId || prog.bloques[0]?.pistaId;
+      AudioEngine.toggleLoop(true);
+      AudioEngine.toggleDuck(true);
+      if (firstTrackId) {
+        AudioEngine.playTrackById(firstTrackId, 1.4).then(() => {
+          renderCabina();
+          pushToObs();
+        }).catch(() => {});
+      }
+      if (!recTimerRunning) startRecTimer();
+      renderCabina();
+      pushToObs();
+      toast('✓ Apertura terminada · Estás al aire (1 · Yo) con cortina al 14%');
     };
     const safetyTimer = setTimeout(finish, 12600);
     audioEl.onended = finish;
@@ -5627,6 +5673,7 @@
     document.getElementById('prompterSteps').addEventListener('click', (e) => {
       const p = e.target.closest('[data-jump-cabin]');
       if (!p) return;
+      if (openingPlayback) stopOpeningAir(false);
       cabinBlockIdx = Number(p.dataset.jumpCabin);
       renderCabina();
       pushToObsFromBlock(getActiveProgram().bloques[cabinBlockIdx]);
@@ -5641,20 +5688,15 @@
       document.getElementById('prompterText').style.fontSize = `${prompterFontRem}rem`;
     });
 
-    document.getElementById('btnToggleRecTimer').addEventListener('click', () => {
-      recTimerRunning = !recTimerRunning;
-      const btn = document.getElementById('btnToggleRecTimer');
-      if (recTimerRunning) {
-        btn.classList.add('btn-coral');
-        recInterval = setInterval(() => {
-          recSeconds++;
-          btn.textContent = `● AIRE ${Editorial.formatMMSS(recSeconds)}`;
-        }, 1000);
-      } else {
-        btn.classList.remove('btn-coral');
-        clearInterval(recInterval);
-      }
-      document.getElementById('airDot').classList.toggle('is-air', recTimerRunning);
+    const recTimerBtn = document.getElementById('btnToggleRecTimer');
+    recTimerBtn.addEventListener('click', () => {
+      if (recTimerRunning) stopRecTimer();
+      else startRecTimer();
+    });
+    recTimerBtn.addEventListener('dblclick', () => {
+      stopRecTimer();
+      recSeconds = 0;
+      syncRecTimerUI();
     });
 
     document.querySelectorAll('[data-cab-tab]').forEach(t => {
