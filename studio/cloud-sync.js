@@ -301,7 +301,7 @@
           'X-Whimsy-Key': SYNC_KEY
         },
         body: JSON.stringify(payload || {})
-      }, 28000);
+      }, 32000);
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.ok) {
         return {
