@@ -292,10 +292,39 @@
     setUi('ok');
   }
 
+  async function requestAirDraft(payload) {
+    try {
+      const res = await fetchWithTimeout(`${SYNC_URL}/api/draft`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Whimsy-Key': SYNC_KEY
+        },
+        body: JSON.stringify(payload || {})
+      }, 28000);
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) {
+        return {
+          ok: false,
+          error: data.error || `http_${res.status}`,
+          message: data.message || `Error ${res.status}`
+        };
+      }
+      return data;
+    } catch (err) {
+      return {
+        ok: false,
+        error: 'network',
+        message: err?.name === 'AbortError' ? 'Tardó demasiado en responder' : 'Sin conexión'
+      };
+    }
+  }
+
   window.WhimsyStudio.CloudSync = {
     init,
     syncNow,
     pushNow,
-    notifyLocalSave
+    notifyLocalSave,
+    requestAirDraft
   };
 })();

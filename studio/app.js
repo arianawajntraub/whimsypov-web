@@ -653,6 +653,9 @@
   let pendingQuoteText = '';
   let activeLookupState = null; // { itemId, term, loading, title, description, extract, url, lang, alts, error }
   const lastComposedDraftByItem = {};
+  const previousDraftByItem = {};
+  let aiDraftBusyItemId = null;
+  let aiDraftBusyMode = '';
 
   // Mesa / Cabina state
   let bankTab = 'notes'; // notes | media
@@ -1665,6 +1668,58 @@
     renderReaderPanePreservingScroll();
   }
 
+  async function generateAirDraft(item, mode = 'aire') {
+    if (!item || aiDraftBusyItemId === item.id) return;
+    if (!window.WhimsyStudio.CloudSync?.requestAirDraft) {
+      toast('⚠️ Módulo de redacción no disponible todavía');
+      return;
+    }
+    const cards = ((state.itemResearch || {})[item.id] || [])
+      .filter(rf => rf.checked !== false)
+      .map(rf => ({ kind: rf.kind, label: rf.label, text: rf.text }));
+    const currentDraft = String((state.itemNotes || {})[item.id] || document.getElementById('preproIdeaInput')?.value || '').trim();
+    const rawHtml = item._trReady ? buildArticleProseHtml(item, 'es') : (item.cleanReaderHtml || item.summary || '');
+    const articleExcerpt = String(rawHtml || '')
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 2400);
+    const programWord = getActiveProgram()?.palabraRectora || '';
+
+    aiDraftBusyItemId = item.id;
+    aiDraftBusyMode = mode;
+    renderReaderPanePreservingScroll();
+
+    try {
+      const res = await window.WhimsyStudio.CloudSync.requestAirDraft({
+        mode,
+        title: item._trTitleEs || item.title || '',
+        sourceName: item.feedName || '',
+        lenses: item.lenses || [],
+        programWord,
+        currentDraft,
+        cards,
+        articleExcerpt
+      });
+      if (res && res.ok && res.text) {
+        if (currentDraft && currentDraft !== res.text) {
+          previousDraftByItem[item.id] = currentDraft;
+        }
+        state.itemNotes = state.itemNotes || {};
+        state.itemNotes[item.id] = res.text;
+        saveState('✨ Redacción lista para leer al aire');
+      } else {
+        toast(`⚠️ No se pudo redactar ahora: ${res?.message || 'probá de nuevo en unos segundos'}`);
+      }
+    } catch {
+      toast('⚠️ Error de conexión al redactar');
+    } finally {
+      aiDraftBusyItemId = null;
+      aiDraftBusyMode = '';
+      renderReaderPanePreservingScroll();
+    }
+  }
+
   function renderReaderPane() {
     const body = document.getElementById('readerBody');
     const extBtn = document.getElementById('btnExternalOpen');
@@ -1857,9 +1912,21 @@
           </div>
           <div id="preproLookupSlot">${renderLookupCardHtml(item)}</div>
           ${cardsListHtml}
-          <textarea id="preproIdeaInput" class="field" rows="4" placeholder="Tu texto editable para leer al aire (o dictá / armalo con las fichas tildadas de arriba)...">${esc(savedUserIdea)}</textarea>
+          <textarea id="preproIdeaInput" class="field" rows="5" placeholder="Tu texto editable para leer al aire (o dictá / armalo con las fichas tildadas o con los botones de tono abajo)...">${esc(savedUserIdea)}</textarea>
+          ${(() => {
+            const isAiBusy = aiDraftBusyItemId === item.id;
+            return `<div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;padding-top:4px;border-top:1px dashed var(--border);">
+              <span class="label-xs" style="margin:0;color:var(--sand);">🎙️ Redactar para leer:</span>
+              <button type="button" class="btn btn-sm btn-coral" data-ai-tone="aire" ${isAiBusy ? 'disabled' : ''}>${isAiBusy && aiDraftBusyMode === 'aire' ? '⏳ Redactando…' : '🎙️ Para leer'}</button>
+              <button type="button" class="btn btn-sm" data-ai-tone="hook" ${isAiBusy ? 'disabled' : ''}>${isAiBusy && aiDraftBusyMode === 'hook' ? '⏳…' : '⚡ Gancho 3s'}</button>
+              <button type="button" class="btn btn-sm" data-ai-tone="ironia" ${isAiBusy ? 'disabled' : ''}>${isAiBusy && aiDraftBusyMode === 'ironia' ? '⏳…' : '😏 Ironía'}</button>
+              <button type="button" class="btn btn-sm" data-ai-tone="profundidad" ${isAiBusy ? 'disabled' : ''}>${isAiBusy && aiDraftBusyMode === 'profundidad' ? '⏳…' : '🔬 Profundidad'}</button>
+              <button type="button" class="btn btn-sm" data-ai-tone="basica" ${isAiBusy ? 'disabled' : ''}>${isAiBusy && aiDraftBusyMode === 'basica' ? '⏳…' : '💡 Explicación clara'}</button>
+              <button type="button" class="btn btn-sm" data-ai-tone="hilo" ${isAiBusy ? 'disabled' : ''}>${isAiBusy && aiDraftBusyMode === 'hilo' ? '⏳…' : '🧵 Parte de un hilo'}</button>
+              ${previousDraftByItem[item.id] ? `<button type="button" id="btnUndoPreproDraft" class="btn btn-sm btn-ghost" title="Volver al texto anterior">↩ Deshacer</button>` : ''}
+            </div>`;
+          })()}
           ${!itemCards.length && savedUserIdea.trim() ? `<div style="display:flex;justify-content:flex-end;"><button type="button" id="btnSendDraftToMesa" class="btn btn-sm btn-coral">➡️ Pasar este guion a Mesa</button></div>` : ''}
-          <div class="muted-note" style="font-size:0.66rem;">✨ Próximo paso opcional: botones de tono (Ironía · Profundidad · Explicación clara · Hilo) cuando conectemos tu clave de Google AI Studio.</div>
         `}
       </div>
     `;
@@ -4489,6 +4556,19 @@
       }
       if (e.target.id === 'btnComposePreproDraft') {
         composeDraftFromCards(it);
+        return;
+      }
+      const aiToneBtn = e.target.closest('[data-ai-tone]');
+      if (aiToneBtn) {
+        generateAirDraft(it, aiToneBtn.dataset.aiTone);
+        return;
+      }
+      if (e.target.id === 'btnUndoPreproDraft' && previousDraftByItem[it.id]) {
+        state.itemNotes = state.itemNotes || {};
+        state.itemNotes[it.id] = previousDraftByItem[it.id];
+        delete previousDraftByItem[it.id];
+        saveState('↩ Versión anterior restaurada');
+        renderReaderPanePreservingScroll();
         return;
       }
       if (e.target.id === 'btnSendDraftToMesa') {
