@@ -3777,7 +3777,7 @@
     const finish = () => {
       if (!openingPlayback) return;
       stopOpeningAir(false);
-      activeCamMode = 'obs-alpha';
+      activeCamMode = 'loop';
       currentCenterMedia = null;
       if (!currentRightMedia || !isPlayableDirectMedia(currentRightMedia)) {
         const b0 = getActiveProgram().bloques[cabinBlockIdx];
@@ -3798,7 +3798,7 @@
       if (!recTimerRunning) startRecTimer();
       renderCabina();
       pushToObs();
-      toast('✓ Apertura terminada · Estás al aire (1 · Yo) con cortina al 12%');
+      toast('✓ Apertura terminada · Estás al aire con tu fondo vivo y cortina al 12%');
     };
 
     const onObsEnded = () => {
@@ -5777,10 +5777,11 @@
       const blk = prog.bloques[cabinBlockIdx];
       if (e.target.id === 'btnClearCenterMedia') {
         currentCenterMedia = null;
-        if (activeCamMode === 'cine-16x9' || activeCamMode === 'split') activeCamMode = 'obs-alpha';
+        if (activeCamMode === 'split') activeCamMode = 'obs-alpha';
+        else if (activeCamMode === 'cine-16x9') activeCamMode = 'loop';
         renderCabina();
         pushToObs();
-        toast('✓ Volviste a tu cámara (1 · Yo)');
+        toast(activeCamMode === 'obs-alpha' ? '✓ Volviste a tu cámara (1 · Yo)' : '✓ Volviste a tu fondo vivo');
         return;
       }
       const jumpBtn = e.target.closest('[data-cab-tab-jump]');
