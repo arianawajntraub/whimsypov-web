@@ -113,7 +113,10 @@ const CORE_FEEDS = [
   { id: 'nexciencia-uba', name: 'NEXciencia (Exactas UBA)', url: 'https://nexciencia.exactas.uba.ar/feed/', siteUrl: 'https://nexciencia.exactas.uba.ar/', defaultCat: 'arrobar', defaultLens: 'Ciencia y buenas noticias científicas', defaultRights: 'read_only', sourceRole: 'investigacion', clock: '🇦🇷 BUENOS AIRES', handle: '@Exactas_UBA' },
   { id: 'nowness', name: 'NOWNESS', url: 'https://www.nowness.com/rss', siteUrl: 'https://www.nowness.com/', defaultCat: 'transito', defaultLens: 'Arte', defaultRights: 'read_only', sourceRole: 'caso_visual', clock: '🇬🇧 LONDRES (GMT)', handle: '@nowness' },
   { id: 'louisiana-channel', name: 'Louisiana Channel (Entrevistas)', url: 'https://www.youtube.com/feeds/videos.xml?user=thelouisianachannel', siteUrl: 'https://channel.louisiana.dk/', defaultCat: 'arrobar', defaultLens: 'Arte', defaultRights: 'read_only', sourceRole: 'caso_visual', clock: '🇩🇰 COPENHAGUE (CET)', handle: '@louisianachannel' },
-  { id: 'tate', name: 'Tate (TateShots)', url: 'https://www.youtube.com/feeds/videos.xml?user=tate', siteUrl: 'https://www.tate.org.uk/', defaultCat: 'transito', defaultLens: 'Arte', defaultRights: 'read_only', sourceRole: 'caso_visual', clock: '🇬🇧 LONDRES (GMT)', handle: '@tate' }
+  { id: 'tate', name: 'Tate (TateShots)', url: 'https://www.youtube.com/feeds/videos.xml?user=tate', siteUrl: 'https://www.tate.org.uk/', defaultCat: 'transito', defaultLens: 'Arte', defaultRights: 'read_only', sourceRole: 'caso_visual', clock: '🇬🇧 LONDRES (GMT)', handle: '@tate' },
+  { id: 'noaa-ocean', name: 'NOAA Ocean Exploration (Okeanos)', url: 'https://www.youtube.com/feeds/videos.xml?channel_id=UCe_3CoEeinvPMze2u_aENBg', siteUrl: 'https://oceanexplorer.noaa.gov/livestreams/welcome.html', defaultCat: 'clima', defaultLens: 'Ciencia y buenas noticias científicas', defaultRights: 'own_cc0', sourceRole: 'evidencia', clock: '🌊 OCÉANO PROFUNDO (NOAA)', handle: '@oceanexplorergov' },
+  { id: 'usgs-volcanoes', name: 'USGS Volcanes (Kīlauea en vivo)', url: 'https://www.youtube.com/feeds/videos.xml?channel_id=UCeXH8GZyV3sVqAr45AvupOA', siteUrl: 'https://www.usgs.gov/volcanoes/kilauea/webcams', defaultCat: 'clima', defaultLens: 'Física', defaultRights: 'own_cc0', sourceRole: 'evidencia', clock: '🌋 HAWÁI (HST)', handle: '@usgs' },
+  { id: 'nasa-live', name: 'NASA En Vivo (ISS y Espacio)', url: 'https://www.youtube.com/feeds/videos.xml?channel_id=UCLA_DiR1FfKNvjuUpBHmylQ', siteUrl: 'https://www.youtube.com/@NASA/streams', defaultCat: 'clima', defaultLens: 'Física', defaultRights: 'own_cc0', sourceRole: 'evidencia', clock: '🛰️ ÓRBITA ISS (UTC)', handle: '@NASA' }
 ];
 
 const WEEKLY_SUGGESTED_FEEDS = [
@@ -813,7 +816,8 @@ const HIGH_SIGNAL_FEED_IDS = new Set([
   'sapiens', 'minutaw', 'sobreciencia-uy', 'nexciencia-uba',
   'wyss-harvard', 'rtbc', 'gnn-science', 'ieee-spectrum', 'mit-news',
   'nasa-iotd', 'nasa-earth', 'esa-space', 'new-atlas', 'dezeen-tech', 'ifixit', '99pi', 'atlas-obscura', 'nippon-es', 'spoon-tamago',
-  'nowness', 'louisiana-channel', 'tate'
+  'nowness', 'louisiana-channel', 'tate',
+  'noaa-ocean', 'usgs-volcanoes', 'nasa-live'
 ]);
 
 const CONSTRUCTIVE_TECH_RE = /\b(breakthrough|restores?|cures?|chemo|dialysis|non-hormonal|organ-on-a-chip|fallopian tube chip|bionic|prosthetic|passive solar|minigrid|energy-saving|clean energy|biodegradable|shapeshifting|turn(?:s|ed|ing)? .{1,28} into|without heaters|new leaf|assistive|water purification|solar|microgrid|rehabilitat|regenerat|contracept|fuel burnup)\b/i;

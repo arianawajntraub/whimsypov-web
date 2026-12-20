@@ -227,6 +227,19 @@
       z-index: 1;
     }
 
+    #worldLiveIframe {
+      display: none;
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 1920px;
+      height: 1080px;
+      transform: translate(-50%, -50%);
+      border: 0;
+      z-index: 1;
+      pointer-events: none;
+    }
+
     .center-media-layer {
       position: absolute;
       inset: 0;
@@ -574,6 +587,7 @@
       <div class="center-media-layer visible" id="centerMediaLayer">
         <video id="centerBgVideo" src="loops/ventana_mar_sol.mp4" autoplay loop muted playsinline></video>
         <video id="iphoneCamVideo" autoplay muted playsinline></video>
+        <iframe id="worldLiveIframe" allow="autoplay; encrypted-media" allowfullscreen></iframe>
         <img id="szImage" src="" alt="Centro 9:16" style="display:none;">
       </div>
 
@@ -808,6 +822,7 @@
       let iphoneStreamActive = false;
       let currentIphoneStream = null;
       let lastAppliedState = null;
+      let lastWorldLiveUrl = '';
 
       async function applyStudioState(s) {
         if (!s || typeof s !== 'object') return;
@@ -851,10 +866,12 @@
         const sz = document.getElementById('safeZone9x16');
         const cLayer = document.getElementById('centerMediaLayer');
         const ipVid = document.getElementById('iphoneCamVideo');
+        const worldIframe = document.getElementById('worldLiveIframe');
         const camMode = s.camMode || 'loop';
         const isStandby = camMode === 'standby-black';
         const isAlpha = !isStandby && (camMode === 'obs-alpha' || camMode === 'split');
         const isIphoneMode = !isStandby && camMode === 'iphone-cam';
+        const isWorldMode = !isStandby && camMode === 'world-live' && !!(s.worldLive && s.worldLive.embedUrl);
 
         stage.classList.toggle('is-standby', isStandby);
         stage.classList.toggle('is-alpha', isAlpha);
@@ -878,9 +895,30 @@
           bg16.play().catch(() => {});
         }
 
+        if (!isWorldMode && worldIframe) {
+          worldIframe.style.display = 'none';
+          if (lastWorldLiveUrl) {
+            worldIframe.src = 'about:blank';
+            lastWorldLiveUrl = '';
+          }
+        }
+
         if (camMode === 'obs-alpha') {
           cLayer.classList.remove('visible');
           if (ipVid) ipVid.style.display = 'none';
+        } else if (isWorldMode && worldIframe) {
+          cLayer.classList.add('visible');
+          cLayer.classList.remove('ken-burns', 'is-nd');
+          if (ipVid) ipVid.style.display = 'none';
+          const szImg = document.getElementById('szImage');
+          const bgC = document.getElementById('centerBgVideo');
+          if (szImg) szImg.style.display = 'none';
+          if (bgC) bgC.style.display = 'none';
+          if (s.worldLive.embedUrl !== lastWorldLiveUrl) {
+            worldIframe.src = s.worldLive.embedUrl;
+            lastWorldLiveUrl = s.worldLive.embedUrl;
+          }
+          worldIframe.style.display = 'block';
         } else if (isIphoneMode) {
           cLayer.classList.add('visible');
           cLayer.classList.remove('ken-burns', 'is-nd');
@@ -916,7 +954,9 @@
         }
         lastRightUrl = nextRUrl;
         await renderMediaSlot(s.rightMedia, document.getElementById('wingRightImg'), document.getElementById('wingRightVid'), rFrame, null);
-        if (s.rightMedia) {
+        if (isWorldMode && s.worldLive?.credit) {
+          setText('szRefLabel', s.worldLive.credit);
+        } else if (s.rightMedia) {
           setText('szRefLabel', s.rightMedia.credit || s.rightMedia.name || '');
         }
 

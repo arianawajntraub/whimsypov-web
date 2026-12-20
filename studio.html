@@ -16,7 +16,7 @@
   <script src="studio/audio-engine.js?v=20261216a" defer></script>
   <script src="studio/editorial.js?v=20261216a" defer></script>
   <script src="studio/cloud-sync.js?v=20261220a" defer></script>
-  <script src="studio/app.js?v=20261220a" defer></script>
+  <script src="studio/app.js?v=20261220b" defer></script>
 </head>
 <body class="notranslate" translate="no">
   <!-- TOPBAR UNIFICADA (48px) -->
@@ -229,7 +229,7 @@
             </div>
           </div>
           <div class="cabin-monitor-wrap" id="cabinMonitorWrap">
-            <iframe id="cabinMonitorIframe" src="obs-salida.html?preview=1&v=20261216a"></iframe>
+            <iframe id="cabinMonitorIframe" src="obs-salida.html?preview=1&v=20261220b"></iframe>
             <div id="ghost9x16Guide" class="ghost-9x16-guide on"></div>
           </div>
           <div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:6px;">
@@ -239,6 +239,7 @@
             <button type="button" id="btnCamIphone" class="btn btn-sm cam-mode-btn" data-cam="iphone-cam" title="Tecla 2 · Poncha en vivo el iPhone mirando la ventana (si no está conectado, muestra el mar grabado)">🪟 2 · Ventana (iPhone)</button>
             <button type="button" class="btn btn-sm cam-mode-btn" data-cam="split" title="Tecla 3 · Tu cara abajo y foto/video elegido arriba en 9:16">🪞 3 · Yo + Foto</button>
             <button type="button" class="btn btn-sm cam-mode-btn" data-cam="loop" title="Tecla 4 · Video grabado del mar o foto elegida sin tu cámara">🌊 4 · Mar grabado</button>
+            <button type="button" id="btnCamWorld" class="btn btn-sm cam-mode-btn" data-cam="world-live" title="Tecla 5 · Abre en vivo una cámara 🟢 Dominio Público del mundo (Volcán Kīlauea, Tierra desde la ISS o NOAA)">🌍 5 · Mundo en vivo</button>
             <button type="button" class="btn btn-sm cam-mode-btn" data-cam="cine-16x9" title="Tecla V · Foto o video horizontal ocupando toda la pantalla 16:9">🎥 Pantalla llena</button>
             <button type="button" class="btn btn-sm cam-mode-btn" data-cam="nota" title="Muestra tarjeta de invitado/audio Nota al Margen">🎙️ Tarjeta Nota</button>
             <button type="button" id="btnToggleBumper" class="btn btn-sm">Placa ON/OFF</button>
@@ -293,6 +294,15 @@
                   <option value="loops/trash_pigmentos_explosion.mp4">🎨 Pigmentos en expansión</option>
                 </optgroup>
               </select>
+          </div>
+          <div style="margin-top:6px;padding-top:6px;border-top:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
+            <span style="font-size:0.62rem;font-weight:800;letter-spacing:0.05em;color:var(--sage);">🌍 VENTANA AL MUNDO (🟢 DOMINIO PÚBLICO)</span>
+            <select id="cabinWorldCamSelect" class="tb-select" title="Elegir cámara oficial en vivo de dominio público (USGS / NASA / NOAA)" style="font-size:0.64rem;max-width:240px;">
+              <option value="usgs-v1">🌋 Volcán Kīlauea · Oeste (USGS 🟢)</option>
+              <option value="usgs-v2">🌋 Volcán Kīlauea · Este (USGS 🟢)</option>
+              <option value="nasa-iss">🛰️ La Tierra en vivo · ISS (NASA 🟢)</option>
+              <option value="noaa-live">🌊 Océano profundo · Okeanos (NOAA 🟢)</option>
+            </select>
           </div>
         </div>
 

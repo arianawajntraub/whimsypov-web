@@ -669,6 +669,41 @@
   let currentRightMedia = null;
   let currentCenterMedia = null;
   let currentGuestCard = null;
+  const WORLD_LIVE_CAMS = {
+    'usgs-v1': {
+      id: 'usgs-v1',
+      label: 'Volcán Kīlauea · Oeste (Hawái)',
+      embedUrl: 'https://www.youtube-nocookie.com/embed/HggWKlZv9yk?autoplay=1&mute=1&controls=0&playsinline=1&rel=0',
+      credit: 'CORTESÍA USGS · VOLCÁN KĪLAUEA EN VIVO (DOMINIO PÚBLICO)',
+      kicker: 'VENTANA AL MUNDO · HAWÁI (USGS)',
+      headline: 'Volcán Kīlauea en vivo'
+    },
+    'usgs-v2': {
+      id: 'usgs-v2',
+      label: 'Volcán Kīlauea · Este (Hawái)',
+      embedUrl: 'https://www.youtube-nocookie.com/embed/JH8npQ8FhjA?autoplay=1&mute=1&controls=0&playsinline=1&rel=0',
+      credit: 'CORTESÍA USGS · VOLCÁN KĪLAUEA EN VIVO (DOMINIO PÚBLICO)',
+      kicker: 'VENTANA AL MUNDO · HAWÁI (USGS)',
+      headline: 'Cráter Halemaʻumaʻu en vivo'
+    },
+    'nasa-iss': {
+      id: 'nasa-iss',
+      label: 'La Tierra en vivo · ISS (NASA)',
+      embedUrl: 'https://www.youtube-nocookie.com/embed/-7rurBIgjgw?autoplay=1&mute=1&controls=0&playsinline=1&rel=0',
+      credit: 'CORTESÍA NASA · ESTACIÓN ESPACIAL INTERNACIONAL (DOMINIO PÚBLICO)',
+      kicker: 'VENTANA AL MUNDO · ÓRBITA ISS (NASA)',
+      headline: 'La Tierra en vivo desde el espacio'
+    },
+    'noaa-live': {
+      id: 'noaa-live',
+      label: 'Océano profundo · Okeanos (NOAA)',
+      embedUrl: 'https://www.youtube-nocookie.com/embed/live_stream?channel=UCe_3CoEeinvPMze2u_aENBg&autoplay=1&mute=1&controls=0&playsinline=1&rel=0',
+      credit: 'CORTESÍA NOAA OCEAN EXPLORATION · DOMINIO PÚBLICO',
+      kicker: 'VENTANA AL MUNDO · OCÉANO PROFUNDO (NOAA)',
+      headline: 'Expedición submarina Okeanos Explorer'
+    }
+  };
+  let currentWorldCamId = 'usgs-v1';
   let currentBgLoop = 'loops/ventana_mar_sol.mp4';
 
   // Aire timer & Marcadores K
@@ -2916,7 +2951,7 @@
       };
       el.innerHTML = `
         <div class="preview-16x9-frame" id="inspPreviewWrap">
-          <iframe id="inspPreviewIframe" src="obs-salida.html?preview=1&v=20261216a"></iframe>
+          <iframe id="inspPreviewIframe" src="obs-salida.html?preview=1&v=20261220b"></iframe>
         </div>
         <button type="button" class="btn btn-coral btn-sm" id="btnInspPushPreview">Proyectar bloque elegido en previa y OBS</button>
         <div style="border-top:1px solid var(--border);padding-top:10px;display:flex;flex-direction:column;gap:6px;">
@@ -3131,6 +3166,8 @@
     if (trSel) trSel.value = state.transitionStyle || 'fade';
     const lSel = document.getElementById('cabinBgLoopSelect');
     if (lSel && currentBgLoop) lSel.value = currentBgLoop;
+    const wSel = document.getElementById('cabinWorldCamSelect');
+    if (wSel && currentWorldCamId) wSel.value = currentWorldCamId;
 
     renderCabinContextColumn();
     scaleIframeInside(document.getElementById('cabinMonitorWrap'));
@@ -3492,6 +3529,7 @@
       iphoneConnected: iphoneCamConnected,
       transitionStyle: state.transitionStyle || 'fade',
       bgLoopSrc: currentBgLoop,
+      worldLive: activeCamMode === 'world-live' ? (WORLD_LIVE_CAMS[currentWorldCamId] || WORLD_LIVE_CAMS['usgs-v1']) : null,
       centerMedia: currentCenterMedia,
       rightMedia: currentRightMedia,
       notaCard: currentGuestCard,
@@ -5531,6 +5569,13 @@
       pushToObs();
     });
 
+    document.getElementById('cabinWorldCamSelect')?.addEventListener('change', (e) => {
+      currentWorldCamId = e.target.value || 'usgs-v1';
+      const cam = WORLD_LIVE_CAMS[currentWorldCamId] || WORLD_LIVE_CAMS['usgs-v1'];
+      setCamMode('world-live');
+      toast(`🌍 En vivo: ${cam.label}`);
+    });
+
     document.getElementById('btnDeckPlay').addEventListener('click', () => AudioEngine.togglePlayPause());
     document.getElementById('btnDeckDuck').addEventListener('click', () => AudioEngine.toggleDuck());
     document.getElementById('btnDeckFade').addEventListener('click', () => AudioEngine.fadeStop(3.0));
@@ -5938,6 +5983,8 @@
         e.preventDefault(); setCamMode('split');
       } else if (e.key === '4') {
         e.preventDefault(); setCamMode('loop');
+      } else if (e.key === '5') {
+        e.preventDefault(); setCamMode('world-live');
       } else if (e.key.toLowerCase() === 'c') {
         e.preventDefault();
         const cycle = ['obs-alpha', 'iphone-cam', 'split', 'loop'];
