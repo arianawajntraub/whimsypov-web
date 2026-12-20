@@ -23,8 +23,8 @@
   let licenseMode = 'pilot'; // 'pilot' | 'commercial'
   let isLooping = true;
   let isDucked = false;
-  let baseVolume = 0.68;
-  const CORTINA_LEVEL = 0.14;
+  let baseVolume = 0.42;
+  const CORTINA_LEVEL = 0.12;
 
   // Cartwall Dinesat F1..F6
   const cartBuffers = {}; // slot -> { buffer, label, durationSec }
@@ -334,7 +334,7 @@
   }
 
   function setVolume(val) {
-    baseVolume = Math.max(0.05, Math.min(1, Number(val) || 0.68));
+    baseVolume = Math.max(0.05, Math.min(1, Number(val) || 0.42));
     if (ctx && musicBusGain && !isDucked) {
       rampGain(musicBusGain.gain, baseVolume, 0.12);
     }

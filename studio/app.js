@@ -3292,7 +3292,7 @@
     const duckBtn = document.getElementById('btnDeckDuck');
     if (duckBtn) {
       duckBtn.classList.toggle('btn-coral', snap.isDucked);
-      duckBtn.textContent = snap.isDucked ? '🎙️ En cortina 14% (D)' : '🎙️ Cortina 14% (D)';
+      duckBtn.textContent = snap.isDucked ? '🎙️ En cortina 12% (D)' : '🎙️ Cortina 12% (D)';
     }
     const loopBtn = document.getElementById('btnDeckLoop');
     if (loopBtn) loopBtn.classList.toggle('btn-sage', snap.isLooping);
@@ -3741,9 +3741,10 @@
       restartToken: Date.now()
     };
 
+    const OPENING_VOL = 0.42;
     const audioEl = new Audio('loops/apertura_whimsy_contraste_16x9.mp4');
     audioEl.muted = false;
-    audioEl.volume = 1.0;
+    audioEl.volume = OPENING_VOL;
     audioEl.preload = 'auto';
 
     let remaining = 12;
@@ -3765,7 +3766,7 @@
       if (Number.isFinite(audioEl.duration) && audioEl.duration > 2) {
         const rem = audioEl.duration - audioEl.currentTime;
         if (rem >= 0 && rem <= 1.2) {
-          audioEl.volume = Math.max(0, Math.min(1, rem / 1.2));
+          audioEl.volume = Math.max(0, Math.min(OPENING_VOL, OPENING_VOL * (rem / 1.2)));
         }
       }
     }, 60);
@@ -3797,7 +3798,7 @@
       if (!recTimerRunning) startRecTimer();
       renderCabina();
       pushToObs();
-      toast('✓ Apertura terminada · Estás al aire (1 · Yo) con cortina al 14%');
+      toast('✓ Apertura terminada · Estás al aire (1 · Yo) con cortina al 12%');
     };
 
     const onObsEnded = () => {
