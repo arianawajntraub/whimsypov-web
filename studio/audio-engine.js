@@ -14,6 +14,8 @@
   let activeDeck = 'A';
   let crossfadeLock = false;
   let fadeStopTimer = null;
+  let transitionSeq = 0;
+  const preloadedUrls = new Set();
 
   let catalog = [];
   let customTracks = [];
@@ -208,6 +210,13 @@
 
   function setEpisodeTracks(ids) {
     episodeTrackIds = Array.isArray(ids) ? ids.slice(0, 6) : [];
+    const list = getEpisodeTracks();
+    list.forEach((t) => {
+      if (t?.file && !preloadedUrls.has(t.file)) {
+        preloadedUrls.add(t.file);
+        fetch(t.file, { cache: 'force-cache' }).catch(() => {});
+      }
+    });
   }
 
   function getEpisodeTracks() {
@@ -243,6 +252,7 @@
       return;
     }
     ensureAudioContext();
+    const seq = ++transitionSeq;
     if (fadeStopTimer) {
       clearTimeout(fadeStopTimer);
       fadeStopTimer = null;
@@ -260,31 +270,50 @@
     inDeck.src = track.file;
     inDeck.currentTime = 0;
 
+    let started = false;
+    try {
+      await inDeck.play();
+      started = true;
+    } catch {
+      try {
+        inDeck.load();
+        await inDeck.play();
+        started = true;
+      } catch {}
+    }
+    if (seq !== transitionSeq) {
+      try { inDeck.pause(); } catch {}
+      return;
+    }
+    if (!started) {
+      emitStatus('No se pudo iniciar la pista nueva; sigue sonando la anterior.', 'warn');
+      emitTelemetry();
+      return;
+    }
+
     currentTrack = track;
     activeDeck = incomingKey;
 
-    rampGain(musicBusGain.gain, isDucked ? Math.min(CORTINA_LEVEL, baseVolume) : baseVolume, 0.25);
+    const targetBus = isDucked ? Math.min(CORTINA_LEVEL, baseVolume) : baseVolume;
+    const now = ctx.currentTime;
+    inGain.gain.cancelScheduledValues(now);
+    outGain.gain.cancelScheduledValues(now);
 
     if (wasPlaying) {
-      inGain.gain.setValueAtTime(0.0001, ctx.currentTime);
-      await inDeck.play().catch(() => {});
-      rampGain(musicBusGain.gain, isDucked ? Math.min(CORTINA_LEVEL, baseVolume) : baseVolume, 0.25);
+      inGain.gain.setValueAtTime(0.0001, now);
+      rampGain(musicBusGain.gain, targetBus, 0.25);
       rampGain(outGain.gain, 0.0001, fadeSec);
       rampGain(inGain.gain, 1.0, fadeSec);
       setTimeout(() => {
-        if (activeDeck !== (incomingKey === 'A' ? 'B' : 'A')) return;
-      }, fadeSec * 1000);
-      setTimeout(() => {
-        if (activeDeck === incomingKey) {
+        if (seq === transitionSeq && activeDeck === incomingKey) {
           outDeck.pause();
           outDeck.currentTime = 0;
         }
       }, fadeSec * 1000 + 120);
     } else {
-      outGain.gain.setValueAtTime(0, ctx.currentTime);
-      inGain.gain.setValueAtTime(1, ctx.currentTime);
-      await inDeck.play().catch(() => {});
-      rampGain(musicBusGain.gain, isDucked ? Math.min(CORTINA_LEVEL, baseVolume) : baseVolume, 0.25);
+      outGain.gain.setValueAtTime(0.0001, now);
+      inGain.gain.setValueAtTime(1, now);
+      rampGain(musicBusGain.gain, targetBus, 0.25);
     }
     emitTelemetry();
   }
@@ -358,6 +387,7 @@
 
   function fadeStop(sec = 3.0) {
     ensureAudioContext();
+    transitionSeq += 1;
     if (fadeStopTimer) {
       clearTimeout(fadeStopTimer);
       fadeStopTimer = null;

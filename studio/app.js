@@ -6082,6 +6082,7 @@
     window.addEventListener('keydown', (e) => {
       const tag = document.activeElement?.tagName;
       if (['INPUT', 'TEXTAREA', 'SELECT'].includes(tag) || document.activeElement?.isContentEditable) return;
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
 
       if (zoomOpen) {
         if (e.key === 'Escape') { e.preventDefault(); closeZoomOverlay(); }
