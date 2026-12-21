@@ -560,7 +560,7 @@
       </div>
 
       <div>
-        <div class="subline" id="wingBlockMeta">BLOQUE 01 · SIN SPONSOR</div>
+        <div class="subline" id="wingBlockMeta">WHIMSY POV · LA MINUTA W</div>
         <div class="patron-line" id="wingPatronLine"></div>
       </div>
     </aside>
@@ -574,7 +574,7 @@
       </div>
 
       <div class="center-media-layer visible" id="centerMediaLayer">
-        <video id="centerBgVideo" src="loops/ventana_mar_sol.mp4" loop muted playsinline preload="metadata"></video>
+        <video id="centerBgVideo" src="loops/sol_pde_espuma_mar_rocas.mp4" loop muted playsinline preload="metadata"></video>
         <video id="iphoneCamVideo" autoplay muted playsinline></video>
         <iframe id="worldLiveIframe" allow="autoplay; encrypted-media" allowfullscreen></iframe>
         <img id="szImage" src="" alt="Centro 9:16" style="display:none;">
@@ -588,7 +588,6 @@
           <img class="sz-logo" src="logo-whimsy-rosa.png" alt="Whimsy POV">
           <span class="sz-sign">@whimsypov · La Minuta W</span>
         </div>
-        <div class="sz-badge tabular" id="szBadge">PIEL</div>
       </div>
 
       <div class="nota-overlay" id="notaOverlay">
@@ -624,8 +623,8 @@
       </div>
 
       <div class="audio-credit-foot">
-        <span id="audioCreditLine">Music: out stands provided by mobygratis</span>
-        <span class="tabular" id="audioBpmLine">102 BPM</span>
+        <span id="audioCreditLine"></span>
+        <span class="tabular" id="audioBpmLine"></span>
       </div>
     </aside>
 
@@ -826,7 +825,9 @@
       }
 
       function sanitizeCredit(txt) {
-        return String(txt || '').replace(/\(\s*Moby[^)]*\)/gi, '').trim();
+        const clean = String(txt || '').replace(/\(\s*Moby[^)]*\)/gi, '').trim();
+        if (/sin sponsor|con sponsor/i.test(clean)) return '';
+        return clean;
       }
 
       let lastCenterUrl = '';
@@ -868,12 +869,15 @@
         if (s.heroNumber !== undefined) setText('wingHeroNumValue', s.heroNumber);
         if (s.palabraRectora !== undefined) {
           setText('wingWordPill', s.palabraRectora);
-          setText('szBadge', s.palabraRectora);
         }
         if (s.kicker !== undefined) setText('szKicker', s.kicker);
         if (s.headline !== undefined) setText('szHeadline', s.headline);
         if (s.fact !== undefined) setText('szFact', s.fact);
-        if (s.blockMeta !== undefined) setText('wingBlockMeta', s.blockMeta);
+        const rawBlockMeta = String(s.blockMeta ?? '').trim();
+        const safeBlockMeta = (!rawBlockMeta || /bloque|sin sponsor|con sponsor/i.test(rawBlockMeta))
+          ? 'WHIMSY POV · LA MINUTA W'
+          : rawBlockMeta;
+        setText('wingBlockMeta', safeBlockMeta);
 
         // Mecenazgo sobrio: únicamente en Modo Comercial
         const patronEl = document.getElementById('wingPatronLine');
@@ -922,7 +926,12 @@
             : 'Sin señal del iPhone · Se muestra el mar grabado';
         }
 
-        const loopSrc = s.bgLoopSrc || 'loops/ventana_mar_sol.mp4';
+        const rawLoop = s.bgLoopSrc || 'loops/sol_pde_espuma_mar_rocas.mp4';
+        const loopSrc = rawLoop === 'loops/ventana_mar_nublado.mp4'
+          ? 'loops/nublado_pde_mar_rocas_isla.mp4'
+          : (rawLoop === 'loops/ventana_mar_sol.mp4' || rawLoop === 'loops/teloleo_olas_orilla.mp4')
+            ? 'loops/sol_pde_espuma_mar_rocas.mp4'
+            : rawLoop;
         const isCinema16x9 = !isStandby && camMode === 'cine-16x9';
 
         if (!isWorldMode && worldIframe) {

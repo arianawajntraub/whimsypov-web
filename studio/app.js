@@ -712,7 +712,7 @@
     }
   };
   let currentWorldCamId = 'usgs-v1';
-  let currentBgLoop = 'loops/ventana_mar_sol.mp4';
+  let currentBgLoop = 'loops/sol_pde_espuma_mar_rocas.mp4';
 
   // Aire timer & Marcadores K
   let recTimerRunning = false;
@@ -2986,7 +2986,7 @@
       };
       el.innerHTML = `
         <div class="preview-16x9-frame" id="inspPreviewWrap">
-          <iframe id="inspPreviewIframe" src="obs-salida.html?preview=1&v=20261220k"></iframe>
+          <iframe id="inspPreviewIframe" src="obs-salida.html?preview=1&v=20261220l"></iframe>
         </div>
         <button type="button" class="btn btn-coral btn-sm" id="btnInspPushPreview">Proyectar bloque elegido en previa y OBS</button>
         <div style="border-top:1px solid var(--border);padding-top:10px;display:flex;flex-direction:column;gap:6px;">
@@ -3595,13 +3595,13 @@
       kicker: overrides.kicker ?? `${prog.palabraRectora || 'WHIMSY'} · EN AIRE`,
       headline: overrides.headline ?? b?.titulo ?? prog.tituloYoutube,
       fact: overrides.fact ?? ((b?.guion || '').split('\n')[0].slice(0, 120)),
-      blockMeta: `BLOQUE ${String(cabinBlockIdx + 1).padStart(2, '0')} / ${String(prog.bloques.length).padStart(2, '0')} · ${prog.modoComercial ? 'CON SPONSOR' : 'SIN SPONSOR'}`,
+      blockMeta: 'WHIMSY POV · LA MINUTA W',
       comingUp,
       licenseMode: prog.modoComercial ? 'commercial' : 'pilot',
       mecenasNombre: prog.modoComercial ? (prog.mecenasNombre || '') : '',
-      musicCredit: prog.modoComercial
-        ? (snap.trackLicense === 'commercial_owned' ? snap.trackCredit : 'Audio comercial / archivo propio')
-        : (snap.trackCredit || 'Music provided by mobygratis'),
+      musicCredit: snap.trackTitle !== 'Sin música cargada'
+        ? (prog.modoComercial ? (snap.trackLicense === 'commercial_owned' ? snap.trackCredit : '') : (snap.trackCredit || ''))
+        : '',
       bpm: snap.trackTitle !== 'Sin música cargada' ? '102' : '',
       camMode: activeCamMode,
       iphoneConnected: iphoneCamConnected,
@@ -3916,7 +3916,7 @@
       pushToObs({ kicker: 'VENTANA EN VIVO · PUNTA DEL ESTE', headline: '15 segundos mirando afuera', fact: 'Cámara iPhone en vivo e interludio musical' });
     } else {
       activeCamMode = 'loop';
-      currentBgLoop = 'loops/ventana_mar_sol.mp4';
+      currentBgLoop = 'loops/sol_pde_espuma_mar_rocas.mp4';
       currentCenterMedia = null;
       renderCabina();
       pushToObs({ kicker: 'PARÉNTESIS DE VENTANA · PUNTA DEL ESTE', headline: '15 segundos frente al mar', fact: 'Respiro visual e interludio musical' });
@@ -5714,7 +5714,7 @@
     });
 
     document.getElementById('cabinBgLoopSelect')?.addEventListener('change', (e) => {
-      currentBgLoop = e.target.value || 'loops/ventana_mar_sol.mp4';
+      currentBgLoop = e.target.value || 'loops/sol_pde_espuma_mar_rocas.mp4';
       currentCenterMedia = null;
       if (activeCamMode === 'obs-alpha' || activeCamMode === 'cine-16x9') activeCamMode = 'loop';
       renderCabina();

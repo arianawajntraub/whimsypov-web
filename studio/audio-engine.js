@@ -749,7 +749,7 @@
     return {
       trackId: currentTrack?.id || '',
       trackTitle: currentTrack?.title || 'Sin música cargada',
-      trackCredit: currentTrack ? currentTrack.credit : (licenseMode === 'pilot' ? 'Sin sponsor (mobygratis) listo' : 'Con sponsor / Radio activo'),
+      trackCredit: currentTrack ? currentTrack.credit : '',
       trackLicense: currentTrack?.license || '',
       elapsed: cur,
       remaining: rem,
