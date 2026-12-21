@@ -298,6 +298,9 @@
   let activeNoteModalCtx = null;
   let noteModalLangView = state.preferredMesaLang || 'es';
   let lastReaderSyncItemId = null;
+  let lastRenderedReaderItemId = null;
+  let lastRenderedZoomItemId = null;
+  let lastRenderedCabinBlockKey = null;
 
   // Traducción y vista bilingüe (EN/PT -> ES) con caché en navegador
   const TR_CACHE_KEY = 'whimsy_tr_cache_v1';
@@ -2042,6 +2045,12 @@
         ${item.vaultRecord?.kind === 'audio' ? `<div style="padding:10px 14px;"><audio controls src="${esc(item.vaultRecord.url)}" style="width:100%;"></audio></div>` : ''}
       </div>
     `;
+    if (item.id !== lastRenderedReaderItemId) {
+      lastRenderedReaderItemId = item.id;
+      if (body) body.scrollTop = 0;
+      const pane = document.getElementById('readerPane');
+      if (pane) pane.scrollTop = 0;
+    }
   }
 
   // ZOOM / RECORRIDO INMERSIVO
@@ -2190,6 +2199,13 @@
     if (zToMesaBtn) {
       const alreadyInMesa = (state.chosenNotes || []).some(n => n.itemId === item.id || n.title === item.title || (item._trTitleEs && n.title === item._trTitleEs));
       zToMesaBtn.textContent = alreadyInMesa ? '✓ En Mesa (ir →)' : '→ Pasar a Mesa de Producción';
+    }
+    if (item.id !== lastRenderedZoomItemId) {
+      lastRenderedZoomItemId = item.id;
+      const zRead = document.getElementById('zoomReadBox');
+      if (zRead) zRead.scrollTop = 0;
+      const zStage = document.getElementById('zoomStage');
+      if (zStage) zStage.scrollTop = 0;
     }
   }
 
@@ -3143,6 +3159,15 @@
     const pt = document.getElementById('prompterText');
     pt.style.fontSize = `${prompterFontRem}rem`;
     pt.textContent = curBlk?.guion || '(Bloque sin texto)';
+    const blkKey = `${prog.episodioId}:${blkIdx}`;
+    if (blkKey !== lastRenderedCabinBlockKey) {
+      lastRenderedCabinBlockKey = blkKey;
+      const stageEl = document.querySelector('.prompter-stage');
+      if (stageEl) stageEl.scrollTop = 0;
+      pt.scrollTop = 0;
+      const ctxEl = document.getElementById('cabinContextList');
+      if (ctxEl) ctxEl.scrollTop = 0;
+    }
 
     document.getElementById('clipCountLabel').textContent = String(clipMarkers.length);
 
@@ -5820,7 +5845,11 @@
         activeBumper = false;
         renderCabina();
         const cueLine = (m.cue || '').trim();
-        pushToObs({ headline: m.name, fact: cueLine || m.credit || blk?.titulo || '' });
+        const isPhotoDoc = m.kind === 'image';
+        pushToObs({
+          headline: isPhotoDoc ? m.name : (blk?.titulo || m.name),
+          fact: cueLine || (isPhotoDoc ? (m.credit || '') : (blk?.guion || '').split('\n')[0].slice(0, 120))
+        });
         if (cueLine) toast(`📺 Al aire · 💬 ${cueLine}`);
         else toast(zone === 'center' ? '🎯 Foto puesta en el centro 9:16' : (zone === 'cine' ? '🎬 Foto en pantalla completa' : '📺 Foto en ala derecha'));
         return;
