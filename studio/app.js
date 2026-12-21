@@ -2986,7 +2986,7 @@
       };
       el.innerHTML = `
         <div class="preview-16x9-frame" id="inspPreviewWrap">
-          <iframe id="inspPreviewIframe" src="obs-salida.html?preview=1&v=20261220b"></iframe>
+          <iframe id="inspPreviewIframe" src="obs-salida.html?preview=1&v=20261220k"></iframe>
         </div>
         <button type="button" class="btn btn-coral btn-sm" id="btnInspPushPreview">Proyectar bloque elegido en previa y OBS</button>
         <div style="border-top:1px solid var(--border);padding-top:10px;display:flex;flex-direction:column;gap:6px;">

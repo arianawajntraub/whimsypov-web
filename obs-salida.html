@@ -6,7 +6,6 @@
   <meta name="viewport" content="width=1920, height=1080, initial-scale=1.0">
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
   <title>Whimsy POV · Salida Limpia OBS (1920×1080)</title>
-  <link rel="preload" as="video" href="loops/apertura_whimsy_contraste_16x9.mp4">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&display=swap" rel="stylesheet">
@@ -69,25 +68,13 @@
     }
     .obs-stage.is-alpha { background: transparent !important; }
 
-    .bg-video-16x9 {
-      position: absolute;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-      filter: blur(28px) brightness(0.24) saturate(0.9);
-      transform: scale(1.06);
-      z-index: 0;
-    }
-    .obs-stage.is-alpha .bg-video-16x9 { display: none; }
-
     /* ALAS ARQUITECTÓNICAS 16:9 (líneas 1px limpias, sin tarjetas gamer) */
     .wing {
       position: relative;
       z-index: 2;
       height: 1080px;
       padding: 36px 40px;
-      background: rgba(26, 26, 26, 0.92);
+      background: var(--bg);
       display: flex;
       flex-direction: column;
       justify-content: space-between;
@@ -556,7 +543,6 @@
   <div class="monitor-pill">MONITOR DE SALIDA LIMPIA · 1920×1080</div>
 
   <div class="obs-stage" id="obsStage">
-    <video id="bgVideo16x9" class="bg-video-16x9" src="loops/sol_rambla_pajaros.mp4" autoplay loop muted playsinline></video>
 
     <!-- ALA IZQUIERDA -->
     <aside class="wing left">
@@ -588,7 +574,7 @@
       </div>
 
       <div class="center-media-layer visible" id="centerMediaLayer">
-        <video id="centerBgVideo" src="loops/ventana_mar_sol.mp4" autoplay loop muted playsinline></video>
+        <video id="centerBgVideo" src="loops/ventana_mar_sol.mp4" loop muted playsinline preload="metadata"></video>
         <video id="iphoneCamVideo" autoplay muted playsinline></video>
         <iframe id="worldLiveIframe" allow="autoplay; encrypted-media" allowfullscreen></iframe>
         <img id="szImage" src="" alt="Centro 9:16" style="display:none;">
@@ -633,7 +619,7 @@
 
       <div class="evidence-frame" id="rightEvidenceFrame">
         <img id="wingRightImg" src="evidencias/aris_agnes_varda_jr.jpg" alt="Evidencia">
-        <video id="wingRightVid" muted loop autoplay playsinline style="display:none;"></video>
+        <video id="wingRightVid" muted loop playsinline preload="metadata" style="display:none;"></video>
         <div class="evidence-credit" id="szRefLabel">Archivo Whimsy POV</div>
       </div>
 
@@ -646,7 +632,7 @@
     <!-- CINE 16:9 -->
     <div class="cinema-layer-16x9" id="cinemaLayer16x9">
       <img id="cinemaImg" src="" alt="" style="display:none;">
-      <video id="cinemaVid" src="loops/apertura_whimsy_contraste_16x9.mp4" preload="auto" muted playsinline style="display:none;"></video>
+      <video id="cinemaVid" src="loops/apertura_whimsy_contraste_16x9.mp4" preload="metadata" muted playsinline style="display:none;"></video>
     </div>
 
     <!-- BUMPER / PLACA LIMPIA -->
@@ -671,6 +657,29 @@
       const OBS_PEER_ID = (q.get('room') || 'whimsy-pov-obs-ariana-v10').trim();
       if (isMonitor) document.body.classList.add('is-monitor');
       if (isPreview) document.body.classList.add('is-preview');
+
+      function pauseVideo(v) {
+        if (!v) return;
+        try { v.pause(); } catch {}
+      }
+      function safePlayVideo(v) {
+        if (!v) return;
+        if (isPreview) {
+          v.autoplay = false;
+          v.loop = false;
+          pauseVideo(v);
+          return;
+        }
+        v.play().catch(() => {});
+      }
+      // En modo vivo OBS (no preview) precargar Apertura para arranque inmediato; en preview pausar todo video.
+      const initCinemaVid = document.getElementById('cinemaVid');
+      if (initCinemaVid && !isPreview) initCinemaVid.preload = 'auto';
+      if (isPreview) {
+        pauseVideo(document.getElementById('centerBgVideo'));
+        pauseVideo(document.getElementById('wingRightVid'));
+        pauseVideo(initCinemaVid);
+      }
 
       const stage = document.getElementById('obsStage');
       function fitCanvas() {
@@ -765,15 +774,30 @@
         return mediaObj.peerDataUrl || mediaObj.url || '';
       }
 
-      async function renderMediaSlot(mediaObj, imgEl, vidEl, containerEl, defaultLoopSrc) {
+      async function renderMediaSlot(mediaObj, imgEl, vidEl, containerEl, defaultFallback) {
         if (!mediaObj) {
-          if (imgEl) imgEl.style.display = 'none';
-          if (vidEl && defaultLoopSrc) {
-            vidEl.style.display = 'block';
-            if (vidEl.getAttribute('src') !== defaultLoopSrc) {
-              vidEl.setAttribute('src', defaultLoopSrc);
-              vidEl.play().catch(() => {});
+          if (defaultFallback && typeof defaultFallback === 'object' && defaultFallback.kind === 'image') {
+            if (vidEl) {
+              vidEl.style.display = 'none';
+              pauseVideo(vidEl);
             }
+            if (imgEl && defaultFallback.url) {
+              imgEl.style.display = 'block';
+              if (imgEl.getAttribute('src') !== defaultFallback.url) imgEl.src = defaultFallback.url;
+            }
+          } else if (vidEl && typeof defaultFallback === 'string' && defaultFallback) {
+            if (imgEl) imgEl.style.display = 'none';
+            vidEl.style.display = 'block';
+            if (vidEl.getAttribute('src') !== defaultFallback) {
+              vidEl.setAttribute('src', defaultFallback);
+            }
+            safePlayVideo(vidEl);
+          } else {
+            if (vidEl) {
+              vidEl.style.display = 'none';
+              pauseVideo(vidEl);
+            }
+            if (imgEl) imgEl.style.display = 'none';
           }
           if (containerEl) containerEl.classList.remove('is-nd');
           return;
@@ -786,11 +810,14 @@
             vidEl.style.display = 'block';
             if (src && vidEl.getAttribute('src') !== src) {
               vidEl.setAttribute('src', src);
-              vidEl.play().catch(() => {});
             }
+            safePlayVideo(vidEl);
           }
         } else {
-          if (vidEl) vidEl.style.display = 'none';
+          if (vidEl) {
+            vidEl.style.display = 'none';
+            pauseVideo(vidEl);
+          }
           if (imgEl && src) {
             imgEl.style.display = 'block';
             imgEl.src = src;
@@ -896,11 +923,7 @@
         }
 
         const loopSrc = s.bgLoopSrc || 'loops/ventana_mar_sol.mp4';
-        const bg16 = document.getElementById('bgVideo16x9');
-        if (!isAlpha && bg16.getAttribute('src') !== loopSrc) {
-          bg16.setAttribute('src', loopSrc);
-          bg16.play().catch(() => {});
-        }
+        const isCinema16x9 = !isStandby && camMode === 'cine-16x9';
 
         if (!isWorldMode && worldIframe) {
           worldIframe.style.display = 'none';
@@ -910,17 +933,31 @@
           }
         }
 
-        if (camMode === 'obs-alpha') {
+        if (isStandby || isCinema16x9) {
+          pauseVideo(document.getElementById('centerBgVideo'));
+          pauseVideo(document.getElementById('wingRightVid'));
+          pauseVideo(ipVid);
+        } else if (camMode === 'obs-alpha') {
           cLayer.classList.remove('visible');
-          if (ipVid) ipVid.style.display = 'none';
+          pauseVideo(document.getElementById('centerBgVideo'));
+          if (ipVid) {
+            ipVid.style.display = 'none';
+            pauseVideo(ipVid);
+          }
         } else if (isWorldMode && worldIframe) {
           cLayer.classList.add('visible');
           cLayer.classList.remove('ken-burns', 'is-nd');
-          if (ipVid) ipVid.style.display = 'none';
+          if (ipVid) {
+            ipVid.style.display = 'none';
+            pauseVideo(ipVid);
+          }
           const szImg = document.getElementById('szImage');
           const bgC = document.getElementById('centerBgVideo');
           if (szImg) szImg.style.display = 'none';
-          if (bgC) bgC.style.display = 'none';
+          if (bgC) {
+            bgC.style.display = 'none';
+            pauseVideo(bgC);
+          }
           if (s.worldLive.embedUrl !== lastWorldLiveUrl) {
             worldIframe.src = s.worldLive.embedUrl;
             lastWorldLiveUrl = s.worldLive.embedUrl;
@@ -932,17 +969,26 @@
           if (iphoneStreamActive && currentIphoneStream && ipVid) {
             if (ipVid.srcObject !== currentIphoneStream) ipVid.srcObject = currentIphoneStream;
             ipVid.style.display = 'block';
-            ipVid.play().catch(() => {});
+            safePlayVideo(ipVid);
             const szImg = document.getElementById('szImage');
             const bgC = document.getElementById('centerBgVideo');
             if (szImg) szImg.style.display = 'none';
-            if (bgC) bgC.style.display = 'none';
+            if (bgC) {
+              bgC.style.display = 'none';
+              pauseVideo(bgC);
+            }
           } else {
-            if (ipVid) ipVid.style.display = 'none';
+            if (ipVid) {
+              ipVid.style.display = 'none';
+              pauseVideo(ipVid);
+            }
             await renderMediaSlot(null, document.getElementById('szImage'), document.getElementById('centerBgVideo'), cLayer, loopSrc);
           }
         } else {
-          if (ipVid) ipVid.style.display = 'none';
+          if (ipVid) {
+            ipVid.style.display = 'none';
+            pauseVideo(ipVid);
+          }
           cLayer.classList.add('visible');
           cLayer.classList.toggle('ken-burns', !!(s.centerMedia && s.centerMedia.kind === 'image' && !s.centerMedia.noDerivatives));
           const nextCUrl = s.centerMedia?.url || '';
@@ -953,17 +999,21 @@
           await renderMediaSlot(s.centerMedia, document.getElementById('szImage'), document.getElementById('centerBgVideo'), cLayer, loopSrc);
         }
 
-        // Ala derecha (respaldo fijo de Punta del Este si no hay media reproducible)
+        // Ala derecha (respaldo fijo de foto propia de Punta del Este si no hay media reproducible)
         const rFrame = document.getElementById('rightEvidenceFrame');
         const validRight = (s.rightMedia && s.rightMedia.url && !s.rightMedia.isEmbed && !/youtube\.com|youtu\.be|vimeo\.com/i.test(s.rightMedia.url))
           ? s.rightMedia
           : null;
-        const nextRUrl = validRight?.url || '';
-        if (nextRUrl && nextRUrl !== lastRightUrl) {
-          runLayerTransition(rFrame, trMode === 'wipe' ? 'fade' : trMode, !!validRight?.noDerivatives, false);
+        if (isStandby || isCinema16x9) {
+          pauseVideo(document.getElementById('wingRightVid'));
+        } else {
+          const nextRUrl = validRight?.url || '';
+          if (nextRUrl && nextRUrl !== lastRightUrl) {
+            runLayerTransition(rFrame, trMode === 'wipe' ? 'fade' : trMode, !!validRight?.noDerivatives, false);
+          }
+          lastRightUrl = nextRUrl;
+          await renderMediaSlot(validRight, document.getElementById('wingRightImg'), document.getElementById('wingRightVid'), rFrame, { kind: 'image', url: 'evidencias/pde_muralla_horizonte_propia.jpg' });
         }
-        lastRightUrl = nextRUrl;
-        await renderMediaSlot(validRight, document.getElementById('wingRightImg'), document.getElementById('wingRightVid'), rFrame, 'loops/sol_pde_muralla_horizonte_9x16.mp4');
         if (isWorldMode && s.worldLive?.credit) {
           setText('szRefLabel', s.worldLive.credit);
         } else if (validRight) {
@@ -999,7 +1049,7 @@
             if (s.centerMedia.restartToken && s.centerMedia.restartToken !== lastCinemaToken) {
               lastCinemaToken = s.centerMedia.restartToken;
               try { cVid.currentTime = 0; } catch {}
-              cVid.play().catch(() => {});
+              safePlayVideo(cVid);
             }
           }
         } else {
