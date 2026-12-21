@@ -13,10 +13,10 @@
   <link rel="stylesheet" href="studio/studio.css?v=20261220j">
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js" defer></script>
   <script src="studio/vault.js?v=20261216a" defer></script>
-  <script src="studio/audio-engine.js?v=20261220m" defer></script>
+  <script src="studio/audio-engine.js?v=20261221a" defer></script>
   <script src="studio/editorial.js?v=20261216a" defer></script>
   <script src="studio/cloud-sync.js?v=20261220c" defer></script>
-  <script src="studio/app.js?v=20261220m" defer></script>
+  <script src="studio/app.js?v=20261221a" defer></script>
 </head>
 <body class="notranslate" translate="no">
   <!-- TOPBAR UNIFICADA (48px) -->
@@ -229,12 +229,13 @@
             </div>
           </div>
           <div class="cabin-monitor-wrap" id="cabinMonitorWrap">
-            <iframe id="cabinMonitorIframe" src="obs-salida.html?preview=1&v=20261220l"></iframe>
+            <iframe id="cabinMonitorIframe" src="obs-salida.html?preview=1&v=20261221a"></iframe>
             <div id="ghost9x16Guide" class="ghost-9x16-guide on"></div>
           </div>
           <div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:6px;">
             <button type="button" id="btnStandbyBlack" class="btn btn-sm" title="Deja OBS en negro limpio antes de tocar Grabar para arrancar la Apertura desde cero sin editar">⏸ En gatera</button>
             <button type="button" id="btnPlayOpeningAir" class="btn btn-coral btn-sm" title="Tecla A · Lanzar apertura audiovisual de 12s a pantalla completa 16:9 con música (vuelve sola al terminar)">🎬 Apertura (12s)</button>
+            <button type="button" id="btnPlayOutroAir" class="btn btn-sand btn-sm" title="Tecla E · Placa oficial de cierre con logo, Substack y fundido suave a negro">🎬 Cierre</button>
             <button type="button" class="btn btn-sm cam-mode-btn" data-cam="obs-alpha" title="Tecla 1 · Muestra tu cámara de la MacBook en el centro 9:16">📹 1 · Yo (MacBook)</button>
             <button type="button" id="btnCamIphone" class="btn btn-sm cam-mode-btn" data-cam="iphone-cam" title="Tecla 2 · Poncha en vivo el iPhone mirando la ventana (si no está conectado, muestra el mar grabado)">🪟 2 · Ventana (iPhone)</button>
             <button type="button" class="btn btn-sm cam-mode-btn" data-cam="split" title="Tecla 3 · Tu cara abajo y foto/video elegido arriba en 9:16">🪞 3 · Yo + Foto</button>

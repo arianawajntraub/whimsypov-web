@@ -729,6 +729,7 @@
   let placaModalCtx = null;
   let cartVisualTimer = null;
   let openingPlayback = null;
+  let outroTimer = null;
 
   function loadState() {
     try {
@@ -2986,7 +2987,7 @@
       };
       el.innerHTML = `
         <div class="preview-16x9-frame" id="inspPreviewWrap">
-          <iframe id="inspPreviewIframe" src="obs-salida.html?preview=1&v=20261220l"></iframe>
+          <iframe id="inspPreviewIframe" src="obs-salida.html?preview=1&v=20261221a"></iframe>
         </div>
         <button type="button" class="btn btn-coral btn-sm" id="btnInspPushPreview">Proyectar bloque elegido en previa y OBS</button>
         <div style="border-top:1px solid var(--border);padding-top:10px;display:flex;flex-direction:column;gap:6px;">
@@ -3379,8 +3380,8 @@
 
   const DEFAULT_RIGHT_MEDIA = {
     id: 'default-right-pde',
-    url: 'loops/sol_pde_muralla_horizonte_9x16.mp4',
-    kind: 'video',
+    url: 'evidencias/pde_muralla_horizonte_propia.jpg',
+    kind: 'image',
     name: 'Muralla y horizonte (PDE)',
     target: 'right',
     rights: 'own_cc0',
@@ -3398,23 +3399,25 @@
     if (!b) return;
     const airMedias = (b.medios || []).filter(m => RIGHTS_META[m.rights]?.canAir);
     const playable = airMedias.filter(isPlayableDirectMedia);
-    const centerMed = [...playable].reverse().find(m => m.target === 'center' || m.target === 'cine-16x9') || null;
-    const rightMed = [...playable].reverse().find(m => !m.target || m.target === 'right') || null;
+    const centerMed = playable.find(m => m.target === 'center' || m.target === 'cine-16x9') || null;
+    const rightMed = playable.find(m => (!m.target || m.target === 'right') && m.url !== centerMed?.url) || null;
 
-    if (b.tipo === 'ventana_interludio') {
+    if (centerMed) {
       currentCenterMedia = centerMed;
-      activeCamMode = 'loop';
-    } else if (centerMed?.target === 'cine-16x9') {
-      currentCenterMedia = centerMed;
-      activeCamMode = 'cine-16x9';
+      if (centerMed.target === 'cine-16x9') {
+        activeCamMode = 'cine-16x9';
+      } else {
+        activeCamMode = (activeCamMode === 'obs-alpha' || activeCamMode === 'split') ? 'split' : 'loop';
+      }
     } else {
       currentCenterMedia = null;
-      if (activeCamMode === 'obs-alpha' || activeCamMode === 'split') {
+      if (b.tipo === 'ventana_interludio') {
+        activeCamMode = 'loop';
+      } else if (activeCamMode === 'obs-alpha' || activeCamMode === 'split') {
         activeCamMode = 'obs-alpha';
       }
     }
-    const nextRight = rightMed || playable[0] || currentRightMedia || DEFAULT_RIGHT_MEDIA;
-    currentRightMedia = nextRight;
+    currentRightMedia = rightMed || DEFAULT_RIGHT_MEDIA;
 
     const activeMed = centerMed || rightMed || airMedias[0];
     const placaMode = b.placa?.mode || '';
@@ -3700,12 +3703,21 @@
 
   function stepCabinBlock(delta) {
     if (openingPlayback) stopOpeningAir(false);
+    if (outroTimer) {
+      clearTimeout(outroTimer);
+      outroTimer = null;
+    }
     const prog = getActiveProgram();
     const nextIdx = Math.max(0, Math.min(prog.bloques.length - 1, cabinBlockIdx + delta));
     cabinBlockIdx = nextIdx;
     const blk = prog.bloques[nextIdx];
     chaptersRecorded.push({ sec: recSeconds, title: blk.titulo });
 
+    if (blk.tipo === 'ventana_interludio') {
+      AudioEngine.toggleDuck(false);
+    } else {
+      AudioEngine.toggleDuck(true);
+    }
     if (blk.pistaId && AudioEngine.getTelemetrySnapshot().trackId !== blk.pistaId) {
       AudioEngine.playTrackById(blk.pistaId, 3.0);
     }
@@ -3714,6 +3726,29 @@
     }
     renderCabina();
     pushToObsFromBlock(blk);
+  }
+
+  function toggleOutroAir() {
+    if (openingPlayback) stopOpeningAir(false);
+    if (outroTimer) {
+      clearTimeout(outroTimer);
+      outroTimer = null;
+    }
+    activeCamMode = 'outro-16x9';
+    activeBumper = false;
+    currentGuestCard = null;
+    AudioEngine.fadeStop(5.0);
+    renderCabina();
+    pushToObs();
+    toast('🎬 Cierre en pantalla · Fundido suave a negro en 6,5s');
+    outroTimer = setTimeout(() => {
+      outroTimer = null;
+      activeCamMode = 'standby-black';
+      stopRecTimer();
+      renderCabina();
+      pushToObs();
+      toast('✓ Cierre terminado · Ya podés frenar la grabación en OBS');
+    }, 6500);
   }
 
   function stopOpeningAir(restore = true) {
@@ -3895,6 +3930,10 @@
   function setCamMode(mode) {
     if (!mode) return;
     if (openingPlayback) stopOpeningAir(false);
+    if (outroTimer) {
+      clearTimeout(outroTimer);
+      outroTimer = null;
+    }
     activeCamMode = mode;
     activeBumper = false;
     if (mode === 'loop') {
@@ -5675,6 +5714,7 @@
       }
     });
     document.getElementById('btnPlayOpeningAir')?.addEventListener('click', toggleOpeningAir);
+    document.getElementById('btnPlayOutroAir')?.addEventListener('click', toggleOutroAir);
 
     document.getElementById('btnToggleGhostGuide').addEventListener('click', () => {
       const g = document.getElementById('ghost9x16Guide');
@@ -6127,6 +6167,8 @@
         e.preventDefault(); triggerWindowInterlude();
       } else if (e.key.toLowerCase() === 'a') {
         e.preventDefault(); toggleOpeningAir();
+      } else if (e.key.toLowerCase() === 'e') {
+        e.preventDefault(); toggleOutroAir();
       } else if (e.key.toLowerCase() === 'k') {
         e.preventDefault(); markClipK();
       } else if (e.key === '1') {

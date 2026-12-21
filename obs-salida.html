@@ -524,6 +524,48 @@
     .bumper-title { font-size: 38px; font-weight: 800; color: var(--cream); line-height: 1.1; }
     .bumper-sub { font-size: 16px; font-weight: 600; color: var(--sand); }
 
+    /* PLACA OFICIAL DE CIERRE 16:9 */
+    .outro-layer-16x9 {
+      position: absolute;
+      inset: 0;
+      z-index: 92;
+      background: var(--bg);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 24px;
+      text-align: center;
+      padding: 80px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.75s ease;
+    }
+    .obs-stage.outro-16x9 .outro-layer-16x9 { opacity: 1; }
+    .outro-logo { width: 132px; height: auto; display: block; }
+    .outro-line { width: 88px; height: 2px; background: var(--coral); }
+    .outro-kicker {
+      font-size: 16px;
+      font-weight: 800;
+      letter-spacing: 0.22em;
+      text-transform: uppercase;
+      color: var(--cream);
+    }
+    .outro-sub {
+      font-size: 32px;
+      font-weight: 500;
+      color: var(--sand);
+      max-width: 780px;
+      line-height: 1.35;
+    }
+    .outro-links {
+      margin-top: 12px;
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+    }
+
     /* MODO EN GATERA (NEGRO LIMPIO PREVIO A GRABAR APERTURA) */
     .standby-layer {
       position: absolute;
@@ -642,6 +684,15 @@
         <div class="bumper-title" id="bumperTitle">Nota al Margen</div>
         <div class="bumper-sub" id="bumperSub">Un paréntesis para la curiosidad y el pensar.</div>
       </div>
+    </div>
+
+    <!-- PLACA OFICIAL DE CIERRE 16:9 -->
+    <div class="outro-layer-16x9" id="outroLayer16x9">
+      <img class="outro-logo" src="logo-whimsy-rosa.png" alt="Whimsy POV">
+      <div class="outro-line"></div>
+      <div class="outro-kicker">WHIMSY POV · LA MINUTA W</div>
+      <div class="outro-sub">Un paréntesis para la curiosidad y el pensar.</div>
+      <div class="outro-links">@whimsypov · arianawajntraub.substack.com · wajntraub.ar</div>
     </div>
 
     <!-- EN GATERA: NEGRO LIMPIO -->
@@ -905,18 +956,20 @@
         const worldIframe = document.getElementById('worldLiveIframe');
         const camMode = s.camMode || 'loop';
         const isStandby = camMode === 'standby-black';
-        const isAlpha = !isStandby && (camMode === 'obs-alpha' || camMode === 'split');
-        const isIphoneMode = !isStandby && camMode === 'iphone-cam';
-        const isWorldMode = !isStandby && camMode === 'world-live' && !!(s.worldLive && s.worldLive.embedUrl);
+        const isOutro = !isStandby && camMode === 'outro-16x9';
+        const isAlpha = !isStandby && !isOutro && (camMode === 'obs-alpha' || camMode === 'split');
+        const isIphoneMode = !isStandby && !isOutro && camMode === 'iphone-cam';
+        const isWorldMode = !isStandby && !isOutro && camMode === 'world-live' && !!(s.worldLive && s.worldLive.embedUrl);
 
         stage.classList.toggle('is-standby', isStandby);
+        stage.classList.toggle('outro-16x9', isOutro);
         stage.classList.toggle('is-alpha', isAlpha);
         stage.classList.toggle('is-iphone-preview', isIphoneMode);
         const isObsAlphaBody = isAlpha && !document.body.classList.contains('is-preview');
         document.documentElement.classList.toggle('is-alpha-obs', isObsAlphaBody);
         document.body.classList.toggle('is-alpha-obs', isObsAlphaBody);
-        stage.classList.toggle('cinema-16x9', !isStandby && camMode === 'cine-16x9');
-        sz.classList.toggle('mode-split', !isStandby && camMode === 'split');
+        stage.classList.toggle('cinema-16x9', !isStandby && !isOutro && camMode === 'cine-16x9');
+        sz.classList.toggle('mode-split', !isStandby && !isOutro && camMode === 'split');
 
         const ipSub = document.getElementById('iphonePreviewSub');
         if (ipSub) {
@@ -932,7 +985,7 @@
           : (rawLoop === 'loops/ventana_mar_sol.mp4' || rawLoop === 'loops/teloleo_olas_orilla.mp4')
             ? 'loops/sol_pde_espuma_mar_rocas.mp4'
             : rawLoop;
-        const isCinema16x9 = !isStandby && camMode === 'cine-16x9';
+        const isCinema16x9 = !isStandby && !isOutro && camMode === 'cine-16x9';
 
         if (!isWorldMode && worldIframe) {
           worldIframe.style.display = 'none';
@@ -942,10 +995,11 @@
           }
         }
 
-        if (isStandby || isCinema16x9) {
+        if (isStandby || isOutro || isCinema16x9) {
           pauseVideo(document.getElementById('centerBgVideo'));
           pauseVideo(document.getElementById('wingRightVid'));
           pauseVideo(ipVid);
+          if (isStandby || isOutro) pauseVideo(document.getElementById('cinemaVid'));
         } else if (camMode === 'obs-alpha') {
           cLayer.classList.remove('visible');
           pauseVideo(document.getElementById('centerBgVideo'));
@@ -1013,7 +1067,7 @@
         const validRight = (s.rightMedia && s.rightMedia.url && !s.rightMedia.isEmbed && !/youtube\.com|youtu\.be|vimeo\.com/i.test(s.rightMedia.url))
           ? s.rightMedia
           : null;
-        if (isStandby || isCinema16x9) {
+        if (isStandby || isOutro || isCinema16x9) {
           pauseVideo(document.getElementById('wingRightVid'));
         } else {
           const nextRUrl = validRight?.url || '';
