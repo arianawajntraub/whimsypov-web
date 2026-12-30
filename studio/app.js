@@ -3767,10 +3767,15 @@
         currentCenterMedia = cur.prevCenterMedia || null;
       }
     }
-    const btn = document.getElementById('btnPlayOpeningAir');
-    if (btn) {
-      btn.textContent = '🎬 Apertura (12s)';
-      btn.classList.remove('active');
+    const btnOpen = document.getElementById('btnPlayOpeningAir');
+    if (btnOpen) {
+      btnOpen.textContent = '🎬 Apertura (12s)';
+      btnOpen.classList.remove('active');
+    }
+    const btnLand = document.getElementById('btnPlayLandsatAir');
+    if (btnLand) {
+      btnLand.textContent = '🛰️ Landsat (8.5s)';
+      btnLand.classList.remove('active');
     }
     if (restore) {
       renderCabina();
@@ -3778,55 +3783,59 @@
     }
   }
 
-  function toggleOpeningAir() {
-    if (openingPlayback) {
+  function playFullscreenBumper(cfg) {
+    if (openingPlayback && openingPlayback.id === cfg.id) {
       stopOpeningAir(true);
-      toast('⏹ Apertura detenida');
+      toast(`⏹ ${cfg.shortLabel} detenida`);
       return;
     }
-    try { AudioEngine.fadeStop(0.25); } catch {}
-    const prevCamMode = (activeCamMode === 'standby-black') ? 'loop' : activeCamMode;
+    const wasOther = !!openingPlayback;
+    if (wasOther) stopOpeningAir(false);
+    const prevTrackId = AudioEngine.getTelemetrySnapshot().trackId;
+    const wasStandby = (activeCamMode === 'standby-black');
+    const prevCamMode = wasStandby ? 'loop' : activeCamMode;
     const prevCenterMedia = currentCenterMedia;
+    try { AudioEngine.fadeStop(0.25); } catch {}
     activeCamMode = 'cine-16x9';
     activeBumper = false;
     currentCenterMedia = {
-      id: 'seed-apertura-whimsy-12s',
+      id: cfg.mediaId,
       kind: 'video',
-      url: 'loops/apertura_whimsy_contraste_16x9.mp4',
-      name: 'Apertura Whimsy · Contraste (12s)',
+      url: cfg.url,
+      name: cfg.name,
       rights: 'own_cc0',
-      credit: 'Apertura Whimsy POV · Music: hollywood provided by mobygratis',
+      credit: cfg.credit,
       noDerivatives: true,
       loop: false,
       restartToken: Date.now()
     };
 
     const OPENING_VOL = 0.42;
-    const audioEl = new Audio('loops/apertura_whimsy_contraste_16x9.mp4');
+    const audioEl = new Audio(cfg.url);
     audioEl.muted = false;
     audioEl.volume = OPENING_VOL;
     audioEl.preload = 'auto';
 
-    let remaining = 12;
-    const btn = document.getElementById('btnPlayOpeningAir');
+    let remaining = cfg.durationSec;
+    const btn = document.getElementById(cfg.btnId);
     if (btn) {
       btn.classList.add('active');
-      btn.textContent = `⏹ Apertura (${remaining}s)`;
+      btn.textContent = `⏹ ${cfg.shortLabel} (${remaining}s)`;
     }
 
     const intervalId = setInterval(() => {
       remaining -= 1;
-      if (btn && openingPlayback) {
-        btn.textContent = remaining > 0 ? `⏹ Apertura (${remaining}s)` : '⏹ Volviendo...';
+      if (btn && openingPlayback && openingPlayback.id === cfg.id) {
+        btn.textContent = remaining > 0 ? `⏹ ${cfg.shortLabel} (${remaining}s)` : '⏹ Volviendo...';
       }
     }, 1000);
 
     const fadeIntervalId = setInterval(() => {
-      if (!openingPlayback || !audioEl) return;
+      if (!openingPlayback || openingPlayback.id !== cfg.id || !audioEl) return;
       if (Number.isFinite(audioEl.duration) && audioEl.duration > 2) {
         const rem = audioEl.duration - audioEl.currentTime;
-        if (rem >= 0 && rem <= 1.2) {
-          audioEl.volume = Math.max(0, Math.min(OPENING_VOL, OPENING_VOL * (rem / 1.2)));
+        if (rem >= 0 && rem <= cfg.fadeTailSec) {
+          audioEl.volume = Math.max(0, Math.min(OPENING_VOL, OPENING_VOL * (rem / cfg.fadeTailSec)));
         }
       }
     }, 60);
@@ -3835,18 +3844,35 @@
     let audioEndedFlag = false;
 
     const finish = () => {
-      if (!openingPlayback) return;
+      if (!openingPlayback || openingPlayback.id !== cfg.id) return;
       stopOpeningAir(false);
-      activeCamMode = 'loop';
-      currentCenterMedia = null;
-      if (!currentRightMedia || !isPlayableDirectMedia(currentRightMedia)) {
-        const b0 = getActiveProgram().bloques[cabinBlockIdx];
-        const bPlayable = (b0?.medios || []).filter(m => RIGHTS_META[m.rights]?.canAir && isPlayableDirectMedia(m));
-        currentRightMedia = bPlayable[0] || DEFAULT_RIGHT_MEDIA;
-      }
       const prog = getActiveProgram();
       const epTracks = AudioEngine.getEpisodeTracks();
       const firstTrackId = epTracks[0]?.id || prog.bloques[1]?.pistaId || prog.bloques[0]?.pistaId;
+      if (cfg.id === 'landsat' && !wasStandby) {
+        activeCamMode = prevCamMode || 'loop';
+        currentCenterMedia = prevCenterMedia;
+        const resumeTrackId = prevTrackId || prog.bloques[cabinBlockIdx]?.pistaId || firstTrackId;
+        AudioEngine.toggleLoop(true);
+        AudioEngine.toggleDuck(true);
+        if (resumeTrackId) {
+          AudioEngine.playTrackById(resumeTrackId, 1.4).then(() => {
+            renderCabina();
+            pushToObs();
+          }).catch(() => {});
+        }
+        renderCabina();
+        pushToObs();
+        toast('✓ Barrida Landsat terminada · Volviste al bloque con cortina al 12%');
+        return;
+      }
+      activeCamMode = 'loop';
+      currentCenterMedia = null;
+      if (!currentRightMedia || !isPlayableDirectMedia(currentRightMedia)) {
+        const b0 = prog.bloques[cabinBlockIdx];
+        const bPlayable = (b0?.medios || []).filter(m => RIGHTS_META[m.rights]?.canAir && isPlayableDirectMedia(m));
+        currentRightMedia = bPlayable[0] || DEFAULT_RIGHT_MEDIA;
+      }
       AudioEngine.toggleLoop(true);
       AudioEngine.toggleDuck(true);
       if (firstTrackId) {
@@ -3873,27 +3899,65 @@
         setTimeout(finish, obsConnected ? 180 : 350);
         return;
       }
-      if (openingPlayback) {
+      if (openingPlayback && openingPlayback.id === cfg.id) {
         clearTimeout(openingPlayback.waitObsTimer);
         openingPlayback.waitObsTimer = setTimeout(finish, 2200);
       }
     };
 
-    const safetyTimer = setTimeout(finish, 14800);
+    const safetyTimer = setTimeout(finish, cfg.safetyMs);
     audioEl.onended = onAudioEnded;
 
-    openingPlayback = { audioEl, intervalId, fadeIntervalId, safetyTimer, waitObsTimer: null, onObsEnded, prevCamMode, prevCenterMedia };
+    openingPlayback = { id: cfg.id, audioEl, intervalId, fadeIntervalId, safetyTimer, waitObsTimer: null, onObsEnded, prevCamMode, prevCenterMedia };
     audioEl.play().catch(() => {});
 
     renderCabina();
     pushToObs({
+      headline: cfg.headline,
+      kicker: cfg.kicker,
+      fact: cfg.fact,
+      musicCredit: cfg.credit,
+      bpm: cfg.bpm
+    });
+    toast(`🎬 ${cfg.shortLabel} al aire (${cfg.durationSec}s)`);
+  }
+
+  function toggleOpeningAir() {
+    playFullscreenBumper({
+      id: 'opening',
+      btnId: 'btnPlayOpeningAir',
+      shortLabel: 'Apertura',
+      url: 'loops/apertura_whimsy_contraste_16x9.mp4',
+      durationSec: 12,
+      fadeTailSec: 1.2,
+      safetyMs: 14800,
+      mediaId: 'seed-apertura-whimsy-12s',
+      name: 'Apertura Whimsy · Contraste (12s)',
+      credit: 'Apertura Whimsy POV · Music: hollywood provided by mobygratis',
       headline: 'Apertura · Whimsy POV',
       kicker: 'WHIMSY POV · APERTURA',
       fact: 'Contraste Whimsy · Punta del Este',
-      musicCredit: 'Music: hollywood provided by mobygratis',
       bpm: '120'
     });
-    toast('🎬 Apertura al aire (12s)');
+  }
+
+  function toggleLandsatAir() {
+    playFullscreenBumper({
+      id: 'landsat',
+      btnId: 'btnPlayLandsatAir',
+      shortLabel: 'Landsat',
+      url: 'loops/barrida_whimsy_landsat_16x9.mp4',
+      durationSec: 9,
+      fadeTailSec: 0.35,
+      safetyMs: 10800,
+      mediaId: 'seed-barrida-landsat-85s',
+      name: 'Barrida NASA Landsat · 3-2-1 + WHIMSY (8.5s)',
+      credit: 'Imagery: NASA/USGS Landsat · Music: out stands provided by mobygratis',
+      headline: 'Whimsy POV · Tierra desde Landsat',
+      kicker: 'WHIMSY POV · LANDSAT',
+      fact: '3 · 2 · 1 · W H I M S Y · NASA Earth Observatory',
+      bpm: '118'
+    });
   }
 
   function triggerNotaAlMargen() {
@@ -5714,6 +5778,7 @@
       }
     });
     document.getElementById('btnPlayOpeningAir')?.addEventListener('click', toggleOpeningAir);
+    document.getElementById('btnPlayLandsatAir')?.addEventListener('click', toggleLandsatAir);
     document.getElementById('btnPlayOutroAir')?.addEventListener('click', toggleOutroAir);
 
     document.getElementById('btnToggleGhostGuide').addEventListener('click', () => {
@@ -6167,6 +6232,8 @@
         e.preventDefault(); triggerWindowInterlude();
       } else if (e.key.toLowerCase() === 'a') {
         e.preventDefault(); toggleOpeningAir();
+      } else if (e.key.toLowerCase() === 'l') {
+        e.preventDefault(); toggleLandsatAir();
       } else if (e.key.toLowerCase() === 'e') {
         e.preventDefault(); toggleOutroAir();
       } else if (e.key.toLowerCase() === 'k') {
