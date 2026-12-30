@@ -730,6 +730,31 @@
   let cartVisualTimer = null;
   let openingPlayback = null;
   let outroTimer = null;
+  let outroIntervalId = null;
+
+  function trimWordSafe(str, max = 108) {
+    const clean = String(str || '').replace(/\s+/g, ' ').trim();
+    if (clean.length <= max) return clean;
+    const cut = clean.slice(0, max);
+    const sp = cut.lastIndexOf(' ');
+    return (sp > 24 ? cut.slice(0, sp) : cut).replace(/[.,;:—-]+$/, '').trim() + '…';
+  }
+
+  function clearOutroPlayback() {
+    if (outroTimer) {
+      clearTimeout(outroTimer);
+      outroTimer = null;
+    }
+    if (outroIntervalId) {
+      clearInterval(outroIntervalId);
+      outroIntervalId = null;
+    }
+    const btn = document.getElementById('btnPlayOutroAir');
+    if (btn) {
+      btn.textContent = '🎬 Cierre';
+      btn.classList.remove('active');
+    }
+  }
 
   function loadState() {
     try {
@@ -2987,7 +3012,7 @@
       };
       el.innerHTML = `
         <div class="preview-16x9-frame" id="inspPreviewWrap">
-          <iframe id="inspPreviewIframe" src="obs-salida.html?preview=1&v=20261230b"></iframe>
+          <iframe id="inspPreviewIframe" src="obs-salida.html?preview=1&v=20261230c"></iframe>
         </div>
         <button type="button" class="btn btn-coral btn-sm" id="btnInspPushPreview">Proyectar bloque elegido en previa y OBS</button>
         <div style="border-top:1px solid var(--border);padding-top:10px;display:flex;flex-direction:column;gap:6px;">
@@ -3151,7 +3176,15 @@
     if (sdEl) sdEl.textContent = curBlk?.disenoSonoro ? `🎛️ ${curBlk.disenoSonoro}` : '';
     document.getElementById('airNextLabel').textContent = nextBlk
       ? `EN AIRE ${String(blkIdx + 1).padStart(2, '0')} · SIGUIENTE: ${nextBlk.titulo.slice(0, 32)}`
-      : `BLOQUE FINAL ${String(blkIdx + 1).padStart(2, '0')}`;
+      : `BLOQUE FINAL ${String(blkIdx + 1).padStart(2, '0')} · CIERRE OFICIAL`;
+
+    const isLastBlk = blkIdx >= prog.bloques.length - 1;
+    const nextBtn = document.getElementById('btnCabinNext');
+    if (nextBtn) {
+      nextBtn.textContent = isLastBlk ? '🎬 CIERRE OFICIAL (Espacio / E)' : 'SIGUIENTE + PLACA (Espacio) →';
+      nextBtn.classList.toggle('btn-sand', isLastBlk);
+      nextBtn.classList.toggle('btn-coral', !isLastBlk);
+    }
 
     document.getElementById('prompterSteps').innerHTML = prog.bloques.map((b, i) => (
       `<button type="button" class="step-pill ${i === blkIdx ? 'active' : (i < blkIdx ? 'done' : '')}" data-jump-cabin="${i}">${String(i + 1).padStart(2, '0')} ${esc(b.titulo.slice(0, 18))}</button>`
@@ -3243,24 +3276,33 @@
     const renderMediaCard = (m, mi, srcType) => {
       const rm = RIGHTS_META[m.rights] || RIGHTS_META.read_only;
       const isAir = (currentRightMedia?.url === m.url) || (currentCenterMedia?.url === m.url);
+      const directOk = isPlayableDirectMedia(m);
+      const thumbHtml = !directOk
+        ? `<div style="height:74px;display:flex;align-items:center;justify-content:center;text-align:center;padding:8px;background:var(--bg);color:var(--muted);font-size:0.66rem;font-weight:700;">🔗 Enlace externo<br>(no es video reproducible en OBS)</div>`
+        : (m.kind === 'video'
+          ? `<video src="${esc(m.url)}" muted loop playsinline preload="metadata"></video>`
+          : `<img src="${esc(m.url)}" alt="">`);
+      const removeChosenBtn = srcType === 'chosen'
+        ? `<button type="button" class="btn btn-sm" style="padding:2px 6px;" data-cab-remove-chosen="${mi}" title="Quitar de Elegidas">✕ Quitar</button>`
+        : '';
       return `<div class="ctx-media-card ${isAir ? 'on-air' : ''}">
-        ${m.kind === 'video'
-          ? `<video src="${esc(m.url)}" muted loop playsinline></video>`
-          : `<img src="${esc(m.url)}" alt="">`}
-        <div style="padding:7px;display:flex;flex-direction:column;gap:5px;">
+        ${thumbHtml}
+        <div style="padding:6px 7px;display:flex;flex-direction:column;gap:4px;">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:4px;">
             <span class="r-badge ${rm.cls}">${rm.short}</span>
-            <span style="font-size:0.66rem;color:var(--muted);">${m.noDerivatives ? 'Sin recorte' : ''}</span>
+            ${removeChosenBtn || `<span style="font-size:0.64rem;color:var(--muted);">${m.noDerivatives ? 'Sin recorte' : ''}</span>`}
           </div>
-          <div style="font-size:0.7rem;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(m.name)}</div>
-          ${m.cue ? `<div style="font-size:0.68rem;color:var(--sand);line-height:1.3;">💬 ${esc(m.cue)}</div>` : ''}
-          ${!rm.canAir
-            ? `<button type="button" class="btn btn-sm btn-sand" data-cab-unlock="${esc(srcType)}:${mi}">🟡 Habilitar cita c/crédito (para aire)</button>`
-            : `<div style="display:flex;gap:4px;">
-                <button type="button" class="btn btn-sm btn-coral" style="flex:1;" data-air-media="${esc(srcType)}:${mi}:center">🎯 Al centro</button>
-                <button type="button" class="btn btn-sm" data-air-media="${esc(srcType)}:${mi}:right">Ala der.</button>
-                <button type="button" class="btn btn-sm" data-air-media="${esc(srcType)}:${mi}:cine">Cine</button>
-              </div>`}
+          <div style="font-size:0.69rem;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(m.name)}</div>
+          ${m.cue ? `<div style="font-size:0.66rem;color:var(--sand);line-height:1.25;">💬 ${esc(m.cue)}</div>` : ''}
+          ${!directOk
+            ? `<div style="font-size:0.64rem;color:var(--muted);">No se puede proyectar directo en OBS.</div>`
+            : (!rm.canAir
+              ? `<button type="button" class="btn btn-sm btn-sand" data-cab-unlock="${esc(srcType)}:${mi}">🟡 Habilitar cita c/crédito (para aire)</button>`
+              : `<div style="display:flex;gap:4px;">
+                  <button type="button" class="btn btn-sm btn-coral" style="flex:1;" data-air-media="${esc(srcType)}:${mi}:center">🎯 Al centro</button>
+                  <button type="button" class="btn btn-sm" data-air-media="${esc(srcType)}:${mi}:right">Ala der.</button>
+                  <button type="button" class="btn btn-sm" data-air-media="${esc(srcType)}:${mi}:cine">Cine</button>
+                </div>`)}
         </div>
       </div>`;
     };
@@ -3425,7 +3467,7 @@
     pushToObs({
       headline: b.titulo,
       kicker: b.placa?.kicker || `${(prog.palabraRectora || 'WHIMSY').toUpperCase()} · BLOQUE`,
-      fact: b.placa?.subtitle || (activeMed?.cue || '').trim() || (b.guion || '').split('\n')[0].slice(0, 120),
+      fact: b.placa?.subtitle || (activeMed?.cue || '').trim() || trimWordSafe((b.guion || '').split('\n')[0], 108),
       heroNumber: b.cifraMonumental || '—'
     });
   }
@@ -3597,7 +3639,7 @@
       heroNumber: overrides.heroNumber ?? b?.cifraMonumental ?? '0,5 cm',
       kicker: overrides.kicker ?? `${prog.palabraRectora || 'WHIMSY'} · EN AIRE`,
       headline: overrides.headline ?? b?.titulo ?? prog.tituloYoutube,
-      fact: overrides.fact ?? ((b?.guion || '').split('\n')[0].slice(0, 120)),
+      fact: overrides.fact ?? trimWordSafe((b?.guion || '').split('\n')[0], 108),
       blockMeta: 'WHIMSY POV · LA MINUTA W',
       comingUp,
       licenseMode: prog.modoComercial ? 'commercial' : 'pilot',
@@ -3703,13 +3745,15 @@
 
   function stepCabinBlock(delta) {
     if (openingPlayback) stopOpeningAir(false);
-    if (outroTimer) {
-      clearTimeout(outroTimer);
-      outroTimer = null;
-    }
+    clearOutroPlayback();
     const prog = getActiveProgram();
+    if (delta > 0 && cabinBlockIdx >= prog.bloques.length - 1) {
+      toggleOutroAir();
+      return;
+    }
     const nextIdx = Math.max(0, Math.min(prog.bloques.length - 1, cabinBlockIdx + delta));
     cabinBlockIdx = nextIdx;
+    cabinTab = 'block';
     const blk = prog.bloques[nextIdx];
     chaptersRecorded.push({ sec: recSeconds, title: blk.titulo });
 
@@ -3730,19 +3774,28 @@
 
   function toggleOutroAir() {
     if (openingPlayback) stopOpeningAir(false);
-    if (outroTimer) {
-      clearTimeout(outroTimer);
-      outroTimer = null;
-    }
+    clearOutroPlayback();
     activeCamMode = 'outro-16x9';
     activeBumper = false;
     currentGuestCard = null;
     AudioEngine.fadeStop(5.0);
+    let rem = 6;
+    const btn = document.getElementById('btnPlayOutroAir');
+    if (btn) {
+      btn.classList.add('active');
+      btn.textContent = `⏹ Cierre (${rem}s)`;
+    }
+    outroIntervalId = setInterval(() => {
+      rem -= 1;
+      if (btn && outroTimer) {
+        btn.textContent = rem > 0 ? `⏹ Cierre (${rem}s)` : '⏹ Cerrando...';
+      }
+    }, 1000);
     renderCabina();
     pushToObs();
-    toast('🎬 Cierre en pantalla · Fundido suave a negro en 6,5s');
+    toast('🎬 Cierre oficial en pantalla · Fundido suave a negro en 6,5s');
     outroTimer = setTimeout(() => {
-      outroTimer = null;
+      clearOutroPlayback();
       activeCamMode = 'standby-black';
       stopRecTimer();
       renderCabina();
@@ -3752,6 +3805,7 @@
   }
 
   function stopOpeningAir(restore = true) {
+    clearOutroPlayback();
     const cur = openingPlayback;
     openingPlayback = null;
     if (cur) {
@@ -3994,10 +4048,7 @@
   function setCamMode(mode) {
     if (!mode) return;
     if (openingPlayback) stopOpeningAir(false);
-    if (outroTimer) {
-      clearTimeout(outroTimer);
-      outroTimer = null;
-    }
+    clearOutroPlayback();
     activeCamMode = mode;
     activeBumper = false;
     if (mode === 'loop') {
@@ -5870,7 +5921,9 @@
       const p = e.target.closest('[data-jump-cabin]');
       if (!p) return;
       if (openingPlayback) stopOpeningAir(false);
+      clearOutroPlayback();
       cabinBlockIdx = Number(p.dataset.jumpCabin);
+      cabinTab = 'block';
       renderCabina();
       pushToObsFromBlock(getActiveProgram().bloques[cabinBlockIdx]);
     });
@@ -5920,6 +5973,16 @@
         renderCabinContextColumn();
         return;
       }
+      const rmChosenBtn = e.target.closest('[data-cab-remove-chosen]');
+      if (rmChosenBtn) {
+        const idx = Number(rmChosenBtn.dataset.cabRemoveChosen);
+        if (Number.isInteger(idx) && state.chosenMedia?.[idx]) {
+          state.chosenMedia.splice(idx, 1);
+          saveState('✓ Quitado de Elegidas');
+          renderCabinContextColumn();
+        }
+        return;
+      }
       const unlockCabBtn = e.target.closest('[data-cab-unlock]');
       if (unlockCabBtn) {
         const [srcType, miStr] = unlockCabBtn.dataset.cabUnlock.split(':');
@@ -5936,12 +5999,17 @@
         const zone = parts.length === 3 ? parts[2] : parts[1];
         const srcList = srcType === 'chosen' ? (state.chosenMedia || []) : (blk?.medios || []);
         const m = srcList[Number(miStr)];
-        if (!m || !RIGHTS_META[m.rights]?.canAir) return toast('🟡 Primero tocá «Habilitar cita c/crédito» para proyectarla');
+        if (!m || !isPlayableDirectMedia(m)) return toast('🔗 Ese enlace externo no se puede reproducir directo en OBS.');
+        if (!RIGHTS_META[m.rights]?.canAir) return toast('🟡 Primero tocá «Habilitar cita c/crédito» para proyectarla');
         if (zone === 'right') {
           currentRightMedia = m;
         } else if (zone === 'center') {
           currentCenterMedia = m;
           activeCamMode = (activeCamMode === 'obs-alpha' || activeCamMode === 'split') ? 'split' : 'loop';
+          if (currentRightMedia && currentRightMedia.url === m.url) {
+            const altRight = (blk?.medios || []).find(x => RIGHTS_META[x.rights]?.canAir && isPlayableDirectMedia(x) && x.url !== m.url);
+            currentRightMedia = altRight || DEFAULT_RIGHT_MEDIA;
+          }
         } else if (zone === 'cine') {
           currentCenterMedia = m;
           activeCamMode = 'cine-16x9';
@@ -5953,7 +6021,7 @@
         const isPhotoDoc = m.kind === 'image';
         pushToObs({
           headline: isPhotoDoc ? m.name : (blk?.titulo || m.name),
-          fact: cueLine || (isPhotoDoc ? (m.credit || '') : (blk?.guion || '').split('\n')[0].slice(0, 120))
+          fact: cueLine || (isPhotoDoc ? (m.credit || '') : trimWordSafe((blk?.guion || '').split('\n')[0], 108))
         });
         if (cueLine) toast(`📺 Al aire · 💬 ${cueLine}`);
         else toast(zone === 'center' ? '🎯 Foto puesta en el centro 9:16' : (zone === 'cine' ? '🎬 Foto en pantalla completa' : '📺 Foto en ala derecha'));
