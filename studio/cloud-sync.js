@@ -38,6 +38,10 @@
     try { return Number(localStorage.getItem(META_TS_KEY)) || 0; } catch { return 0; }
   }
 
+  function getLocalRev() {
+    try { return Number(localStorage.getItem(META_REV_KEY)) || 0; } catch { return 0; }
+  }
+
   function setLocalMeta(ts, rev) {
     try {
       if (ts !== undefined && ts !== null) localStorage.setItem(META_TS_KEY, String(Number(ts) || 0));
@@ -225,9 +229,11 @@
         }
 
         const cloudTs = Number(cloud.updatedAt || 0);
+        const cloudRev = Number(cloud.rev || 0);
+        const localRev = getLocalRev();
         const isFreshEmptyDevice = !hasMeaningfulLocalData(localState) && localTs === 0;
 
-        if (cloudTs > localTs || isFreshEmptyDevice) {
+        if (cloudTs > localTs || (cloudRev > 0 && cloudRev > localRev) || isFreshEmptyDevice) {
           if (reason === 'poll' && cfg.isBusyEditing && cfg.isBusyEditing()) {
             pendingRemoteState = cloud;
             setUi('ok', 'Hay cambios nuevos de tu otro dispositivo · Se aplican al salir del cuadro de texto');
@@ -235,23 +241,28 @@
           }
           pendingRemoteState = null;
           dirtyPending = false;
-          setLocalMeta(cloudTs, cloud.rev);
-          cfg.onRemoteState(cloud.state, { reason, updatedAt: cloudTs });
+          const applied = cfg.onRemoteState(cloud.state, { reason, updatedAt: cloudTs, rev: cloudRev });
+          if (applied !== false) {
+            setLocalMeta(cloudTs, cloudRev);
+          }
           setUi('ok');
           if (reason === 'manual') {
             cfg.onToast('☁️ Actualizado con lo último de tu otro dispositivo');
           }
-        } else if (localTs > cloudTs) {
+        } else if (localTs > cloudTs && reason !== 'manual') {
           await pushNow(localState);
-          if (reason === 'manual') {
-            cfg.onToast('☁️ Tus cambios ya quedaron guardados en la nube');
+        } else if (reason === 'manual' && cloud.state) {
+          pendingRemoteState = null;
+          dirtyPending = false;
+          const applied = cfg.onRemoteState(cloud.state, { reason, updatedAt: cloudTs, rev: cloudRev });
+          if (applied !== false) {
+            setLocalMeta(cloudTs, cloudRev);
           }
+          setUi('ok');
+          cfg.onToast('☁️ Recargado desde la nube (todo al día)');
         } else {
           dirtyPending = false;
           setUi('ok');
-          if (reason === 'manual') {
-            cfg.onToast('☁️ Todo al día entre iPad y Mac');
-          }
         }
       } catch {
         setUi('offline');

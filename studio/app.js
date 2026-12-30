@@ -891,12 +891,16 @@
   }
 
   function applyRemoteCloudState(remoteState, meta = {}) {
-    if (!remoteState || !Array.isArray(remoteState.programs) || !remoteState.programs.length) return;
+    if (!remoteState || !Array.isArray(remoteState.programs) || !remoteState.programs.length) return false;
     applyingRemoteState = true;
     try {
       const serialized = JSON.stringify(remoteState);
-      localStorage.setItem(STORAGE_KEY, serialized);
-      state = loadState();
+      try {
+        localStorage.setItem(STORAGE_KEY, serialized);
+        state = loadState();
+      } catch {
+        state = JSON.parse(serialized);
+      }
       lastSavedStateJson = JSON.stringify(state);
 
       const prog = getActiveProgram();
@@ -907,14 +911,15 @@
         AudioEngine.setLicenseMode(prog.modoComercial ? 'commercial' : 'pilot');
         AudioEngine.setEpisodeTracks(prog.episodeTrackIds);
       }
+      if (cabinBlockIdx >= (prog?.bloques?.length || 1)) {
+        cabinBlockIdx = 0;
+      }
       renderAll();
       syncLicenseSwitchUI();
       if (!recTimerRunning) pushToObs();
+      return true;
     } finally {
       applyingRemoteState = false;
-    }
-    if (meta?.reason && meta.reason !== 'boot') {
-      saveState('☁️ Actualizado desde tu otro dispositivo', { skipCloud: true });
     }
   }
 
@@ -3239,7 +3244,11 @@
       }
     });
     const stBtn = document.getElementById('btnStandbyBlack');
-    if (stBtn) stBtn.classList.toggle('btn-coral', activeCamMode === 'standby-black');
+    if (stBtn) {
+      const inStandby = activeCamMode === 'standby-black';
+      stBtn.classList.toggle('btn-coral', inStandby);
+      stBtn.textContent = inStandby ? '▶ Salir de gatera' : '⏸ En gatera';
+    }
     const trSel = document.getElementById('cabinTransitionSelect');
     if (trSel) trSel.value = state.transitionStyle || 'fade';
     const lSel = document.getElementById('cabinBgLoopSelect');
@@ -5814,6 +5823,7 @@
     // MODO 3: CABINA DE AIRE
     document.getElementById('btnStandbyBlack')?.addEventListener('click', () => {
       if (openingPlayback) stopOpeningAir(false);
+      clearOutroPlayback();
       if (activeCamMode === 'standby-black') {
         activeCamMode = 'loop';
         renderCabina();
