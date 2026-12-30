@@ -712,15 +712,22 @@
         if (!v) return;
         try { v.pause(); } catch {}
       }
-      function safePlayVideo(v) {
+      function safePlayVideo(v, allowInPreview = false) {
         if (!v) return;
-        if (isPreview) {
+        if (isPreview && !allowInPreview) {
           v.autoplay = false;
           v.loop = false;
           pauseVideo(v);
           return;
         }
-        v.play().catch(() => {});
+        v.muted = true;
+        if (v.readyState >= 2) {
+          v.play().catch(() => {});
+        } else {
+          const onReady = () => { v.play().catch(() => {}); };
+          v.addEventListener('canplay', onReady, { once: true });
+          v.play().catch(() => {});
+        }
       }
       // En modo vivo OBS (no preview) precargar Apertura para arranque inmediato; en preview pausar todo video.
       const initCinemaVid = document.getElementById('cinemaVid');
@@ -824,7 +831,7 @@
         return mediaObj.peerDataUrl || mediaObj.url || '';
       }
 
-      async function renderMediaSlot(mediaObj, imgEl, vidEl, containerEl, defaultFallback) {
+      async function renderMediaSlot(mediaObj, imgEl, vidEl, containerEl, defaultFallback, allowInPreview = false) {
         if (!mediaObj) {
           if (defaultFallback && typeof defaultFallback === 'object' && defaultFallback.kind === 'image') {
             if (vidEl) {
@@ -840,8 +847,9 @@
             vidEl.style.display = 'block';
             if (vidEl.getAttribute('src') !== defaultFallback) {
               vidEl.setAttribute('src', defaultFallback);
+              try { vidEl.load(); } catch {}
             }
-            safePlayVideo(vidEl);
+            safePlayVideo(vidEl, allowInPreview);
           } else {
             if (vidEl) {
               vidEl.style.display = 'none';
@@ -859,9 +867,11 @@
           if (vidEl) {
             vidEl.style.display = 'block';
             if (src && vidEl.getAttribute('src') !== src) {
+              vidEl.preload = 'auto';
               vidEl.setAttribute('src', src);
+              try { vidEl.load(); } catch {}
             }
-            safePlayVideo(vidEl);
+            safePlayVideo(vidEl, allowInPreview);
           }
         } else {
           if (vidEl) {
@@ -1102,7 +1112,7 @@
         if (camMode === 'cine-16x9' && s.centerMedia) {
           clearTimeout(cinemaPauseTimer);
           cinemaPauseTimer = null;
-          await renderMediaSlot(s.centerMedia, cImg, cVid, document.getElementById('cinemaLayer16x9'), null);
+          await renderMediaSlot(s.centerMedia, cImg, cVid, document.getElementById('cinemaLayer16x9'), null, true);
           if (s.centerMedia.kind === 'video') {
             cVid.loop = s.centerMedia.loop !== false;
             cVid.muted = true;
@@ -1111,8 +1121,17 @@
             };
             if (s.centerMedia.restartToken && s.centerMedia.restartToken !== lastCinemaToken) {
               lastCinemaToken = s.centerMedia.restartToken;
-              try { cVid.currentTime = 0; } catch {}
-              safePlayVideo(cVid);
+              if (cVid.readyState >= 1) {
+                try { cVid.currentTime = 0; } catch {}
+                safePlayVideo(cVid, true);
+              } else {
+                cVid.preload = 'auto';
+                cVid.addEventListener('loadeddata', () => {
+                  try { cVid.currentTime = 0; } catch {}
+                  safePlayVideo(cVid, true);
+                }, { once: true });
+                safePlayVideo(cVid, true);
+              }
             }
           }
         } else {
