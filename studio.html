@@ -495,8 +495,40 @@
   <div id="setupModal" class="modal-backdrop">
     <div class="modal-box" style="max-width:820px;">
       <div style="display:flex;align-items:center;justify-content:space-between;">
-        <h2 style="font-size:1.05rem;font-weight:800;">Setup Shure MV51, OBS 31.0.2 y Grabador de 5 Barridas</h2>
+        <h2 style="font-size:1.05rem;font-weight:800;">Seteo Pre-Grabación, Shure MV51, OBS y Barridas</h2>
         <button type="button" class="btn btn-sm" id="btnCloseSetup">✕</button>
+      </div>
+
+      <div style="border:1px solid var(--border);border-radius:8px;padding:12px;background:var(--surface);display:flex;flex-direction:column;gap:8px;">
+        <strong style="font-size:0.84rem;color:var(--sand);">0. Checklist de Seteo Pre-Grabación (2 minutos)</strong>
+        <div class="grid-2" style="gap:10px;font-size:0.78rem;line-height:1.45;">
+          <div style="display:flex;flex-direction:column;gap:4px;">
+            <strong style="color:var(--cream);font-size:0.74rem;letter-spacing:0.04em;">MACBOOK + SHURE MV51</strong>
+            <label style="display:flex;gap:6px;align-items:flex-start;cursor:pointer;"><input type="checkbox"> Enchufada + No Molestar activo · solo OBS y Chrome abiertos.</label>
+            <label style="display:flex;gap:6px;align-items:flex-start;cursor:pointer;"><input type="checkbox"> Volumen de la Mac en <strong>65–70%</strong>.</label>
+            <label style="display:flex;gap:6px;align-items:flex-start;cursor:pointer;"><input type="checkbox"> Sonido → Entrada y Salida en <strong>Shure MV51</strong>.</label>
+            <label style="display:flex;gap:6px;align-items:flex-start;cursor:pointer;"><input type="checkbox"> Auriculares atrás del Shure · modo <strong>Habla/Voz</strong> (-12 a -6 dB).</label>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:4px;">
+            <strong style="color:var(--cream);font-size:0.74rem;letter-spacing:0.04em;">OBS (WHIMSY LIMPIO)</strong>
+            <label style="display:flex;gap:6px;align-items:flex-start;cursor:pointer;"><input type="checkbox"> Colección <strong>Whimsy Limpio</strong> · escena única <strong>Whimsy studio</strong>.</label>
+            <label style="display:flex;gap:6px;align-items:flex-start;cursor:pointer;"><input type="checkbox"> 3 fuentes: <strong>Navegador</strong> (0,0) · <strong>CABINA</strong> (-10 dB) · <strong>mic shure</strong> (0 dB).</label>
+            <label style="display:flex;gap:6px;align-items:flex-start;cursor:pointer;"><input type="checkbox"> Monitorización desactivada · Pistas <strong>1 y 4</strong> (Cabina) / <strong>1 y 2</strong> (mic).</label>
+            <label style="display:flex;gap:6px;align-items:flex-start;cursor:pointer;"><input type="checkbox"> <strong>Apple VT H.264 5000 kbps</strong> · <strong>.mkv</strong> · CPU &lt; 20% · 30 FPS.</label>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:4px;">
+            <strong style="color:var(--cream);font-size:0.74rem;letter-spacing:0.04em;">CHROME (CABINA)</strong>
+            <label style="display:flex;gap:6px;align-items:flex-start;cursor:pointer;"><input type="checkbox"> 1 sola pestaña · <strong>⌘ + Shift + R</strong> (y actualizar caché en OBS si ya estaba abierto).</label>
+            <label style="display:flex;gap:6px;align-items:flex-start;cursor:pointer;"><input type="checkbox"> Ver <strong>☁️ Nube OK</strong> + <strong>📺 OBS ● Vivo</strong> + <strong>Cortina 12%</strong>.</label>
+            <label style="display:flex;gap:6px;align-items:flex-start;cursor:pointer;"><input type="checkbox"> Dejar parada en <strong>⏸ En gatera</strong> (negro limpio antes de grabar).</label>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:4px;">
+            <strong style="color:var(--cream);font-size:0.74rem;letter-spacing:0.04em;">TOMA EN 1 CLIC</strong>
+            <label style="display:flex;gap:6px;align-items:flex-start;cursor:pointer;"><input type="checkbox"> <strong>Grabar</strong> en OBS → esperar 2s en silencio.</label>
+            <label style="display:flex;gap:6px;align-items:flex-start;cursor:pointer;"><input type="checkbox"> <strong>A</strong> = Apertura (12s) · <strong>L</strong> = Landsat (8.5s opcional).</label>
+            <label style="display:flex;gap:6px;align-items:flex-start;cursor:pointer;"><input type="checkbox"> <strong>Espacio</strong> = siguiente bloque · <strong>E</strong> = Cierre oficial (6.5s).</label>
+          </div>
+        </div>
       </div>
 
       <div style="border:1px solid var(--border);border-radius:8px;padding:12px;background:var(--surface);display:flex;flex-direction:column;gap:8px;">
@@ -511,7 +543,7 @@
           <div id="setupMicBar" style="height:100%;width:0%;background:var(--sage);transition:width 0.08s linear;"></div>
         </div>
         <p class="muted-note">
-          <strong>Regla anti-acople:</strong> auriculares cerrados enchufados al jack 3.5 mm del Shure MV51 · Salida macOS en <strong>Shure MV51</strong> (nunca parlantes MacBook) · En OBS dejá <em>Audio de escritorio desactivado</em> y usá <em>Captura de audio de aplicación</em> apuntando a Chrome con <strong>Monitorización desactivada (Monitor Off)</strong>, grabando en <strong>.mkv (Pistas 1, 2 y 3)</strong>.
+          <strong>Regla anti-acople:</strong> auriculares cerrados enchufados al jack 3.5 mm del Shure MV51 · Salida macOS en <strong>Shure MV51</strong> · Colección <strong>Whimsy Limpio</strong> · <strong>Monitorización desactivada</strong> · Grabando en <strong>.mkv · Apple VT H.264 5000 kbps · Pistas 1, 2 y 4</strong>.
         </p>
       </div>
 
